@@ -96,15 +96,6 @@ section { display: grid; gap: 16px; }
 .group { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; display: grid; }
 .group.pad { padding: 16px; gap: 12px; }
 
-/* payday card */
-#today > div { border-radius: var(--r-lg); padding: 16px; display: grid; gap: 14px; background: var(--surface); }
-#today b { display: block; font: 600 15.5px var(--display); }
-#today .label { font-size: 13px; }
-#today span:not(.label):not(.big-check) { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-#today .btn { width: 100%; background: var(--raised); color: var(--ink); }
-.today-ok { display: flex !important; align-items: center; gap: 14px !important; }
-.big-check { width: 38px; height: 38px; border-radius: 50%; background: var(--mint); color: #05291C; display: grid; place-items: center; font-size: 1.05rem; font-weight: 800; flex: none; }
-
 /* locks: one grouped list of rows, colour only in each icon */
 .ledger { display: grid; gap: 12px; }
 .pot-row { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 13px 16px; cursor: pointer; transition: background .12s; }
@@ -184,15 +175,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .seg .check b { font-size: 15px; }
 .summary { font-size: 14px; background: var(--raised); border-radius: var(--r-md); padding: 15px; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .summary b { font-weight: 600; }
-.split-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); margin-bottom: 4px; }
-.split-bar i { display: block; height: 100%; }
-.split-line { display: flex; align-items: center; gap: 9px; }
-.split-line::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); flex: none; }
-.split-line span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.split-sub { font-size: 13px; color: var(--muted); padding-inline-start: 19px; margin-top: -3px; }
-.split-sub .badge { margin-inline-start: 6px; }
-.gp-log { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--muted); }
-.gp-log li { display: flex; gap: 8px; } .gp-log b { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
 .steps { display: grid; gap: 9px; font-size: 14px; }
 .steps div { display: flex; gap: 10px; align-items: center; color: var(--muted); }
 .steps div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--faint); flex: none; }
@@ -200,8 +182,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .steps div.done { color: var(--ink); } .steps div.done::before { border-color: var(--mint); background: var(--mint); }
 .notice { background: var(--amber-soft); color: var(--ink); padding: 13px 15px; border-radius: var(--r-sm); font-size: 14px; }
 .notice.bad { background: var(--bad-soft); }
-.bar.amber > i { background: var(--amber); } .bar.red > i { background: var(--bad); }
-.sweep { display: grid; gap: 6px; } .sweep b { font-weight: 650; } .sweep span { font-size: 13.5px; } .sweep .btn { justify-self: start; margin-top: 4px; }
 .badge { justify-self: start; font: 600 12px var(--body); color: var(--mint); background: var(--mint-soft); padding: 4px 9px; border-radius: 999px; }
 .capbox { display: grid; gap: 8px; }
 .srow { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; } .srow > span { color: var(--muted); } .srow b { font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -223,17 +203,10 @@ pre:empty { display: none; }
 .protect li { display: grid; grid-template-columns: 38px 1fr; column-gap: 14px; font-size: 14px; }
 .protect li::before { content: ""; grid-row: span 2; width: 38px; height: 38px; border-radius: 12px; background: var(--mint-soft) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345E0A6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 .protect b { font-size: 15px; }
-.streak { display: flex; align-items: baseline; gap: 10px; }
-.streak b { font: 700 2.8rem/1 var(--display); letter-spacing: -.04em; color: var(--mint); }
 ol.hist { list-style: none; margin: 0; padding: 0; display: grid; }
 ol.hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; align-items: baseline; }
 ol.hist li:last-child { border-bottom: 0; }
 ol.hist b { font-variant-numeric: tabular-nums; color: var(--mint); font-weight: 600; }
-.lesson { border-bottom: 1px solid var(--line-soft); padding: 13px 0; }
-.lesson:last-child { border-bottom: 0; }
-.lesson summary { font-size: 15px; color: var(--ink); font-weight: 600; }
-.lesson.read summary { color: var(--muted); font-weight: 500; }
-.lesson p { margin-top: 8px; font-size: 14px; color: var(--muted); max-width: 60ch; }
 
 
 /* sheets */
@@ -250,7 +223,7 @@ ol.hist b { font-variant-numeric: tabular-nums; color: var(--mint); font-weight:
 @media (prefers-reduced-motion: no-preference) { #waitBar .wb-text b::before { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: #14142A; padding: 13px 18px; border-radius: 18px; font-size: 14px; font-weight: 550; width: max-content; max-width: calc(100% - 32px); z-index: 40; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 body.broken main::before { content: "Safety check failed: this copy of the app does not match the tested code. Do not use it."; display: block; background: var(--bad); color: #fff; padding: 12px; border-radius: var(--r-sm); font-weight: 600; }
-@media (prefers-reduced-motion: no-preference) { .bar > i, .dial .fill { transition: width .6s ease, stroke-dashoffset .9s ease; } }
+@media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .6s ease, stroke-dashoffset .9s ease; } }
 
 /* welcome */
 .wide { width: 100%; }
@@ -358,27 +331,6 @@ html[dir="rtl"] .ch-val { direction: ltr; text-align: right; }
 .ch-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
 .ch-empty { color: var(--muted); font-size: 13.5px; padding-top: 50px; text-align: center; }
 
-/* levels and badges */
-.badge-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, var(--g1), var(--g2)); flex: none; }
-.badge-ico svg { width: 22px; height: 22px; }
-.badge-ico.big { width: 84px; height: 84px; margin: 6px auto 0; } .badge-ico.big svg { width: 42px; height: 42px; }
-.cheer-pct:has(.badge-ico) { background: none; }
-.mrow.level { grid-template-columns: 42px minmax(0,1fr) auto; border: 0; padding: 14px 14px 14px 16px; background: var(--surface); }
-.lvbar { display: block; height: 4px; border-radius: 4px; background: rgba(255,255,255,.08); margin-top: 7px; overflow: hidden; }
-.lvbar i { display: block; height: 100%; border-radius: 4px; }
-.lvs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
-.lv { display: grid; justify-items: center; text-align: center; gap: 4px; font-size: 11px; color: var(--faint); }
-.lv .badge-ico { width: 34px; height: 34px; } .lv .badge-ico svg { width: 17px; height: 17px; }
-.lv b { font-size: 11px; font-weight: 600; color: var(--muted); }
-.lv:not(.got) .badge-ico, .bdg:not(.got) .badge-ico { background: var(--raised); color: var(--faint); }
-.lv.got b { color: var(--ink); }
-.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.bdg { background: var(--surface); border-radius: var(--r-md); padding: 14px 8px 12px; display: grid; justify-items: center; align-content: start; text-align: center; gap: 5px; }
-.bdg b { font-size: 13px; font-weight: 600; line-height: 1.25; }
-.bdg span:not(.badge-ico) { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
-.bdg:not(.got) b { color: var(--muted); }
-.fx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
 /* language switch */
 .langswitch { display: inline-flex; gap: 2px; background: var(--raised); border-radius: 999px; padding: 3px; justify-self: end; }
 .langswitch button { border: 0; background: none; color: var(--muted); font: 600 12.5px var(--body); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
@@ -390,7 +342,7 @@ html[lang="ar"] { --body: "Onest", "Noto Sans Arabic", "Segoe UI", Tahoma, syste
 html[dir="rtl"] body { line-height: 1.6; }
 html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .big, html[dir="rtl"] .page-title, html[dir="rtl"] .welcome-title { letter-spacing: 0; }
 html[dir="rtl"] #backBtn svg, html[dir="rtl"] .chev { transform: scaleX(-1); }
-.big, .lock-amt, .pot-end b, .ch-val, .mini, .mono, .addr, .uri, #walletTotal, .streak b, .cheer-pct { unicode-bidi: isolate; }
+.big, .lock-amt, .pot-end b, .ch-val, .mini, .mono, .addr, .uri, #walletTotal, .cheer-pct { unicode-bidi: isolate; }
 .big, .mono, .addr, .uri, .ch-plot, .ch-axis, input.mono, #liveOut, #appFp { direction: ltr; }
 html[dir="rtl"] .ch-axis { flex-direction: row; }
 html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right: 15px; padding-left: 36px; }
@@ -422,12 +374,12 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
   <section id="tab-home">
     <div id="welcome" class="card welcome">
       <div class="langswitch notr"><button data-lang="en">English</button><button data-lang="ar">العربية</button></div>
-      <h2 class="welcome-title">Savings you can't touch until you reach your goal.</h2>
-      <p class="muted">TimeVault locks your digital dollars (USDC or USDT) in a safe on the blockchain. Nobody can take them out early, not even you. When you reach your goal, the money goes back to your wallet.</p>
+      <h2 class="welcome-title">Save for a goal or a date.</h2>
+      <p class="muted">Lock USDC or USDT until you reach a savings goal or a date you choose. Once unlocked, you can withdraw to your own wallet.</p>
       <ol class="how">
         <li><b>Connect your wallet</b><span>Any wallet app that supports WalletConnect.</span></li>
         <li><b>Set a goal</b><span>For example $1,000, plus a backup date in case you never get there.</span></li>
-        <li><b>Add money every payday</b><span>The coach tells you how much. It unlocks when you hit the goal.</span></li>
+        <li><b>Add money</b><span>Deposit when you like. You cannot withdraw early.</span></li>
       </ol>
       <button class="btn brass wide" data-connect>Connect wallet</button>
       <details class="need">
@@ -453,24 +405,17 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     <div id="homeMain">
       <div class="hero">
         <div class="big" id="totalLocked">$0.00</div>
-        <span class="label">Total locked <span class="upd" id="upd" hidden>Updating</span></span>
+        <span class="label">Total savings <span class="upd" id="upd" hidden>Updating</span></span>
         <div class="hero-sub"><b id="walletTotal">—</b> in your wallet</div>
-        <div class="chips"><span class="chip" id="monthLine" hidden></span><button class="chip" id="fxLine" hidden></button></div>
-        <div hidden><svg viewBox="0 0 120 120"><g id="dialTicks"></g><circle id="dialFill" cx="60" cy="60" r="40"/></svg><span id="dialPct"></span><span id="dialCap"></span><span id="nextMilestone"></span><span id="lockCount"></span></div>
+        <div class="chips"><span class="chip up" id="available" hidden></span><span class="chip" id="monthLine" hidden></span><button class="chip" id="fxLine" hidden></button></div>
         <div class="quick">
           <button id="quickAdd"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>Add money</button>
           <button data-tab="new"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>New lock</button>
-          <button data-tab="coach"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Got paid</button>
+          <button data-tab="deposits"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Deposits</button>
         </div>
       </div>
       <div class="group pad chart" id="homeChart" hidden><div class="ch-top"><div><span class="ch-label"></span><b class="ch-val"></b></div><div class="ranges"><button data-range="1M">1M</button><button data-range="3M">3M</button><button data-range="1Y">1Y</button><button data-range="All">All</button></div></div><div class="ch-plot"></div><div class="ch-axis"></div></div>
       <p class="notice" id="gasHint" hidden>Your wallet needs a little ETH on the Arbitrum network (about $1) to pay transaction fees.</p>
-      <div id="sweepAlert" class="notice bad sweep" role="alert" hidden></div>
-      <div id="today"></div>
-      <div class="card" id="myGoal" hidden></div>
-      <div class="card" id="mySpend" hidden></div>
-      <div class="card" id="myDca" hidden></div>
-      <button class="group mrow level" id="levelRow" hidden></button>
       <div class="ledger" id="locks"></div>
       <button class="link-btn" id="findBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span class="lbl">Find my locks</span></button>
     </div>
@@ -525,57 +470,12 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     </div>
   </section>
 
-  <!-- COACH -->
-  <section id="tab-coach" hidden>
-    <h1 class="page-title">Got paid</h1>
-    <div class="card" id="gpCard">
-      <p class="small muted" id="gpRule"></p>
-      <label for="gpAmount">How much did you get paid?<input id="gpAmount" inputmode="decimal" placeholder="e.g. 150" autocomplete="off"></label>
-      <div class="summary" id="gpOut"></div>
-      <div class="row"><button class="btn brass" id="gpLock" hidden>Lock</button><button class="btn" id="gpDone" hidden>Done</button></div>
-      <div id="gpLog"></div>
-    </div>
-    <details class="card advanced" id="mySetup">
-      <summary><h2>My setup</h2></summary>
-      <p class="small muted">Fill this in once. Nothing here moves money or connects to Binance: you log Binance amounts yourself.</p>
-      <label for="myMode">Claude plan<select id="myMode"><option value="max">Claude Max $100</option><option value="pro">Claude Pro $20</option></select></label>
-      <div class="row">
-        <label for="myGoalIn" style="flex:1;min-width:140px">Savings goal (USDC)<input id="myGoalIn" inputmode="decimal" placeholder="5000"></label>
-        <label for="myIncome" style="flex:1;min-width:140px">Usual income per month<input id="myIncome" inputmode="decimal" placeholder="600"></label>
-      </div>
-      <label for="cTarget">Save into<select id="cTarget"></select></label>
-      <label for="myBackup">Backup unlock date<input id="myBackup" type="date"><span class="small muted" style="font-weight:400">Only used when you have no goal lock. A lock's own date always wins.</span></label>
-      <div class="row">
-        <label for="myFood" style="flex:1;min-width:140px">Food delivery cap<input id="myFood" inputmode="decimal" placeholder="50"></label>
-        <label for="myFun" style="flex:1;min-width:140px">Fun cap<input id="myFun" inputmode="decimal" placeholder="50"></label>
-      </div>
-      <div class="row">
-        <label for="myBtcPct" style="flex:1;min-width:140px">BTC share of buys, %<input id="myBtcPct" inputmode="decimal" placeholder="70"><span class="small muted" style="font-weight:400" id="myBtcNote"></span></label>
-        <label for="mySweepAt" style="flex:1;min-width:140px">Move to Tangem at<input id="mySweepAt" inputmode="decimal" placeholder="400"></label>
-      </div>
-      <label class="check"><input type="checkbox" id="myOn"><span>Show my goal, spending and BTC/ETH cards on the home screen</span></label>
-      <div class="row"><button class="btn small" id="notifyBtn" hidden>Remind me before my locks open</button></div>
-      <p class="small" id="notifyNote" hidden></p>
-      <p class="small muted">Your setup stays on this phone.</p>
-    </details>
+    <!-- DEPOSITS -->
+  <section id="tab-deposits" hidden>
+    <h1 class="page-title">Deposits</h1>
     <div class="card">
-      <div class="section-head"><h2>Your streak</h2></div>
-      <div class="streak"><b id="streakNum">0</b><span class="muted">months in a row you saved</span></div>
       <div id="history"></div>
     </div>
-    <div class="card">
-      <div class="section-head"><h2>Money lessons</h2><span class="small muted" id="lessonCount"></span></div>
-      <div id="lessons"></div>
-    </div>
-  </section>
-
-  <!-- ACHIEVEMENTS -->
-  <section id="tab-badges" hidden>
-    <h1 class="page-title">Achievements</h1>
-    <div class="group pad"><span class="label">Levels, by how much you have locked</span><div class="lvs" id="lvList"></div></div>
-    <div class="section-head"><h2>Badges</h2><span class="small muted" id="badgeCount"></span></div>
-    <div class="badges" id="badgeGrid"></div>
-    <p class="small muted">Badges and levels are just for fun. They never touch your money.</p>
   </section>
 
   <!-- MENU -->
@@ -587,8 +487,7 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     </div>
     <div class="group">
       <button class="mrow" data-tab="new"><span class="mico" style="--g1:#1FC7B6;--g2:#52E08F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><span class="mmid"><b>New lock</b><span>Start a savings goal or a date lock</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="coach"><span class="mico" style="--g1:#FFB547;--g2:#FF7A59"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><span class="mmid"><b>Got paid</b><span>Split a payment, your setup, streak and lessons</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="badges"><span class="mico" style="--g1:#C9971C;--g2:#FFD66B"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3.5h4l2 4 2-4h4l-2.5 6.3"/></svg></span><span class="mmid"><b>Achievements</b><span>Your level and badges</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mrow" data-tab="deposits"><span class="mico" style="--g1:#FFB547;--g2:#FF7A59"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><span class="mmid"><b>Deposits</b><span>View your deposit history</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mrow" data-tab="safety"><span class="mico" style="--g1:#22B573;--g2:#45E0A6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.6v5.6c0 4.2-3 7.5-7 8.8-4-1.3-7-4.6-7-8.8V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg></span><span class="mmid"><b>Safety</b><span>How your money is protected</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mrow" data-tab="setup"><span class="mico" style="--g1:#5C6070;--g2:#8A8F9E"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span><span class="mmid"><b>Settings</b><span>Wallet help, backups, hidden locks</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
@@ -604,6 +503,8 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
   <!-- SETTINGS -->
   <section id="tab-setup" hidden>
     <h1 class="page-title">Settings</h1>
+      <div class="row"><button class="btn small" id="notifyBtn" hidden>Remind me before my locks open</button></div>
+      <p class="small" id="notifyNote" hidden></p>
     <div class="card">
       <h2>Show in my currency</h2>
       <p class="small muted">Type today's rate and TimeVault also shows your savings in your own currency. Nothing is fetched from the internet: you choose the rate, so it is only as up to date as you keep it.</p>

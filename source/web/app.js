@@ -260,10 +260,11 @@
   async function refresh() {
     const who = viewer();
     renderSelf();
-    if (!who) { LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
+    if (!who) { history = null; historyFor = ''; renderHistory(); LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
     const seq = ++refreshSeq;
     if (shownFor !== who) { // first look at this wallet: show the last known numbers right away
-      shownFor = who; loadedOnce = false;
+      shownFor = who; loadedOnce = false; lastSig = '';
+      history = null; historyFor = ''; historyLoaded = historyFailed = false;
       const c = store.json(cacheKey(who), null);
       if (c) { WALLET = Object.fromEntries(Object.entries(c.w || {}).map(([k, v]) => [k, BigInt(v)])); LOCKS = (c.l || []).map(deL); }
       else { WALLET = {}; LOCKS = []; }
@@ -291,19 +292,18 @@
     loadedOnce = true;
     store.setJson(cacheKey(who), { w: Object.fromEntries(Object.entries(WALLET).map(([k, v]) => [k, String(v)])), l: LOCKS.map(serL), t: Date.now() });
     setUpdating(false);
-    const sig = LOCKS.map((l) => l.addr + l.balance + l.name).sort().join() + '|' + Object.values(WALLET).join();
-    if (sig !== lastSig) { lastSig = sig; render(); remindersChanged(); } else renderToday();
+    const sig = LOCKS.map((l) => l.addr + l.balance + l.name + lockState(l).label).sort().join() + '|' + Object.values(WALLET).join();
+    if (sig !== lastSig) { lastSig = sig; render(); remindersChanged(); }
     loadHistory();
   }
 
   // ------------------------------------------------------------------ screens
-  const TABS = ['home', 'new', 'coach', 'setup', 'safety', 'menu', 'lock', 'badges'];
+  const TABS = ['home', 'new', 'deposits', 'setup', 'safety', 'menu', 'lock'];
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
   let page = 'home', depth = 0;
   function show(t) {
     TABS.forEach((x) => { $('tab-' + x).hidden = x !== t; });
     page = t; document.body.dataset.page = t; window.scrollTo(0, 0); onScroll();
-    if (t === 'badges') renderBadges();
   }
   // every screen is a history step, so the phone's back gesture and the back arrow both go back one screen
   function go(t) {
@@ -320,18 +320,12 @@
   function toast(m, ms = 5000) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
   function render() {
-    const now = Date.now() / 1000;
     const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0);
     countTo($('totalLocked'), total);
     $('homeMain').classList.toggle('loading', !loadedOnce && !LOCKS.length);
-    const active = LOCKS.filter((l) => !isFinished(l));
-    $('lockCount').textContent = String(active.length);
-    const goal = LOCKS.find((l) => l.kind === 'goal' && now < l.releaseTime && l.balance < l.goal);
-    const gp = goal ? Math.min(100, Math.floor(100 * fmt(goal.balance) / fmt(goal.goal))) : (LOCKS.some((l) => l.kind === 'goal' && l.balance >= l.goal && l.balance > 0n) ? 100 : 0);
-    $('nextMilestone').textContent = goal ? (goal.name || money(fmt(goal.goal))) : '—';
-    $('dialPct').textContent = gp + '%';
-    $('dialCap').textContent = goal ? 'of ' + money(fmt(goal.goal)).replace('.00', '') : (gp === 100 ? 'goal reached' : 'no goal yet');
-    $('dialFill').style.strokeDashoffset = String(251.33 * (1 - gp / 100));
+    const available = LOCKS.filter(l => lockState(l).ready).reduce((sum, l) => sum + l.balance, 0n);
+    $('available').hidden = !available;
+    $('available').textContent = T('Ready to withdraw') + ' · ' + money(fmt(available));
     $('walletTotal').textContent = WALLET.USDC !== undefined ? money(fmt(WALLET.USDC) + fmt(WALLET.USDT)) : '—';
     $('walletLine').textContent = WALLET.USDC !== undefined
       ? num(fmt(WALLET.USDC)) + ' USDC · ' + num(fmt(WALLET.USDT)) + ' USDT · ' + Number(ethers.formatEther(WALLET.ETH)).toFixed(5) + ' ETH for fees'
@@ -339,9 +333,7 @@
     $('menuWallet').textContent = viewer() ? short(viewer()) + (account ? '' : ' (view only)') : 'Not connected';
     $('gasHint').hidden = !(WALLET.ETH !== undefined && WALLET.ETH < ethers.parseEther('0.0002'));
     for (const o of $('lkToken').options) o.textContent = o.value + (WALLET[o.value] !== undefined ? ' (you have ' + num(fmt(WALLET[o.value])) + ')' : '');
-    renderLocks(); renderToday(); renderCoach(); updateSummary(); checkMilestones(); renderFun(); renderMine();
-    const tgt = $('cTarget'); const cur = store.get('plan.target');
-    tgt.innerHTML = '<option value="">Pick automatically</option>' + LOCKS.filter((l) => l.kind === 'goal').map((l) => '<option value="' + l.addr + '"' + (l.addr === cur ? ' selected' : '') + '>' + esc((l.name ? l.name + ' · ' : '') + num(fmt(l.goal)) + ' ' + l.sym + ' goal · ' + short(l.addr)) + '</option>').join('');
+    renderLocks(); updateSummary(); checkMilestones(); renderSavings();
   }
 
   // ------------------------------------------------------------------ milestone celebrations (25 / 50 / 75 / 100 % of a goal)
@@ -368,7 +360,7 @@
       }
     }
   }
-  $('cheerOk').addEventListener('click', () => { $('cheer').hidden = true; checkMilestones(); checkBadges(); });
+  $('cheerOk').addEventListener('click', () => { $('cheer').hidden = true; checkMilestones(); });
 
   let countFrom = null, countRaf = 0;
   const moneyHTML = (v) => { const m = money(v), i = m.lastIndexOf('.'); return m.slice(0, i) + '<span class="cents">' + m.slice(i) + '</span>'; };
@@ -470,8 +462,8 @@
     if (detOpen) v.querySelector('details').open = true;
     const acts = $('lvActs');
     const act = (icon, label, fn) => { const b = document.createElement('button'); b.innerHTML = '<span class="qi">' + icon + '</span><span class="lbl">' + label + '</span>'; b.onclick = () => fn(b); acts.appendChild(b); };
-    if (mine && !s.timeUp) act(ACT_ADD, 'Add money', () => openDeposit(l));
-    if (mine && !s.timeUp) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
+    if (mine && !s.timeUp && !s.goalHit) act(ACT_ADD, 'Add money', () => openDeposit(l));
+    if (mine && !s.timeUp && !s.goalHit) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
     if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
     act(ACT_COPY, 'Copy address', async () => { try { await navigator.clipboard.writeText(l.addr); toast('Lock address copied. Only send ' + l.sym + ' on Arbitrum One to it.', 7000); } catch { toast('Open "Lock address and details" to copy it.'); } });
     acts.style.gridTemplateColumns = 'repeat(' + acts.children.length + ', 1fr)';
@@ -489,9 +481,9 @@
 
   // ------------------------------------------------------------------ deposit sheet
   let depLock = null;
-  function openDeposit(l, amount) {
+  function openDeposit(l) {
     depLock = l; $('depTitle').textContent = 'Add money to ' + (l.name || (l.kind === 'goal' ? 'your ' + num(fmt(l.goal)) + ' ' + l.sym + ' goal' : 'your lock'));
-    $('depAmount').value = amount || ''; $('depBal').textContent = WALLET[l.sym] !== undefined ? 'You have ' + num(fmt(WALLET[l.sym]), 6) + ' ' + l.sym + ' in your wallet.' : '';
+    $('depAmount').value = ''; $('depBal').textContent = WALLET[l.sym] !== undefined ? 'You have ' + num(fmt(WALLET[l.sym]), 6) + ' ' + l.sym + ' in your wallet.' : '';
     exShow(null); exBase = null; exStop();
     depTab(false); $('depSheet').hidden = false;
   }
@@ -634,7 +626,6 @@
       step(3, 'done');
       toast(g ? 'Your savings goal is ready!' : 'Locked until ' + dateStr(ts) + '.', 8000);
       $('lkAmount').value = ''; $('lkAgree').checked = false; $('lkName').value = '';
-      if (g && !store.get('plan.target')) store.set('plan.target', L.addr);
       go('home');
     });
   });
@@ -691,263 +682,13 @@
     download('timevault-backup.json', JSON.stringify(data, null, 2), 'application/json');
   });
 
-  // ------------------------------------------------------------------ got paid: split each client payment into save / invest / spend
-  // Only a calculator: it never moves money. The save part can be locked with the normal (guarded) deposit screen.
-  // Amounts in cents so the three parts always add up to the payment exactly; spend takes any rounding cent.
-  function splitOf(amount, sp) {
-    const c = Math.round((Number(amount) || 0) * 100); if (!(c > 0)) return { spend: 0, save: 0, invest: 0 };
-    const save = Math.round(c * sp.save / 100), invest = Math.round(c * sp.invest / 100);
-    return { spend: (c - save - invest) / 100, save: save / 100, invest: invest / 100 };
-  }
-  // ------------------------------------------------------------------ my money setup: Tangem goal, paycheck router, BTC/ETH log, spending pot
-  // Only a planner and a notebook: nothing here moves money, talks to an exchange or asks for keys. Everything stays on this phone.
-  const MODES = { max: { save: 50, invest: 100 / 6, spend: 100 / 3, sub: 100, name: 'Claude Max ($100)' }, pro: { save: 60, invest: 20, spend: 20, sub: 20, name: 'Claude Pro ($20)' } };
-  const MY = () => ({
-    on: store.get('my.on', '1') === '1', mode: store.get('my.mode', 'max') === 'pro' ? 'pro' : 'max',
-    income: Number(store.get('my.income', '600')) || 0, goal: Number(store.get('my.goal', '5000')) || 0, backup: store.get('my.backup', ''),
-    btc: ((x) => (Number.isFinite(x) && x >= 0 && x <= 100 ? x : 70))(store.get('my.btcPct', '') === '' ? 70 : Number(store.get('my.btcPct', '70'))), food: Number(store.get('my.food', '50')) || 0, fun: Number(store.get('my.fun', '50')) || 0,
-    sweepAt: Number(store.get('my.sweepAt', '400')) || 400,
-  });
-  const cents = (x) => Math.round(x * 100) / 100;
-  const monthly = (m) => ({ save: cents(m.income * MODES[m.mode].save / 100), invest: cents(m.income * MODES[m.mode].invest / 100), spend: cents(m.income * MODES[m.mode].spend / 100) });
-  // weekly recurring buy that adds up to the monthly DCA amount (a month is 52/12 weeks, not 4)
-  function weekly(m) { const w = monthly(m).invest * 12 / 52, b = cents(w * m.btc / 100); return { btc: b, eth: cents(cents(w) - b), total: cents(w) }; }
-  const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-  const fromYmd = (s) => { const [y, mo, d] = String(s).split('-').map(Number); return y ? new Date(y, mo - 1, d) : null; };
-  const moneyIn = (v) => { const n = Number(String(v).replace(/,/g, '').replace('$', '').trim()); return Number.isFinite(n) && n > 0 && n < 1e7 ? cents(n) : 0; };
-
-  function myGoalLock() {
-    const t = LOCKS.find((l) => l.addr === store.get('plan.target', '') && l.kind === 'goal');
-    return t || LOCKS.find((l) => l.kind === 'goal' && !isFinished(l)) || null;
-  }
-  function renderGoalCard(m) {
-    const box = $('myGoal'), L = myGoalLock();
-    const inLock = L ? fmt(L.balance) : 0, loose = WALLET.USDC !== undefined ? fmt(WALLET.USDC) : 0;
-    const saved = cents(inLock + loose), goal = m.goal, left = cents(Math.max(0, goal - saved)), per = monthly(m).save;
-    const pct = goal > 0 ? Math.min(100, Math.floor(100 * saved / goal)) : 0;
-    const rows = ['<div class="section-head"><h2>' + money(goal).replace('.00', '') + ' savings goal</h2><span class="chip">' + esc(MODES[m.mode].name) + '</span></div>',
-      '<div class="prog-top"><b>' + money(saved) + '</b><span>' + pct + '%</span></div><div class="bar"><i style="width:' + pct + '%"></i></div>',
-      '<div class="small muted">' + money(inLock) + ' locked' + (L ? '' : ' (no goal lock yet)') + ' · ' + money(loose) + ' USDC loose in your wallet' + (store.get('watch') && !account ? ' (view only)' : '') + '</div>'];
-    if (!goal) rows.push('<p class="muted">Set your goal under Got paid → My setup.</p>');
-    else if (!left) rows.push('<div class="note">Goal reached. ' + (L && L.balance >= L.goal ? 'Your lock can be opened now.' : '') + '</div>');
-    else if (per > 0) {
-      const n = Math.ceil(left / per - 1e-9), when = new Date(); when.setMonth(when.getMonth() + n);
-      const last = cents(left - per * (n - 1));
-      rows.push('<div><b>' + money(left) + ' to go:</b> ' + plural(n, ...U_MON) + ' at ' + money(per) + '/month, around ' + when.toLocaleDateString(DATELOC, { month: 'long', year: 'numeric' }) + (n > 1 && last < per ? ' (the last month is only ' + money(last) + ')' : '') + '.</div>');
-    }
-    const bk = L ? L.releaseTime : (fromYmd(m.backup) ? fromYmd(m.backup).getTime() / 1000 : 0);
-    if (bk) rows.push('<div><b>Backup unlock date:</b> ' + dateStr(bk) + ' · ' + (bk > Date.now() / 1000 ? 'in ' + untilStr(bk) : 'passed') + '</div>');
-    if (L && Math.abs(fmt(L.goal) - goal) > 0.005) rows.push('<div class="small caution">Your lock itself opens at its own goal of ' + money(fmt(L.goal)) + '. A lock\'s goal can\'t be changed.</div>');
-    if (loose > 0) rows.push('<div class="small muted">Only money inside a lock is locked. Loose USDC in your wallet can be spent.</div>');
-    box.innerHTML = rows.join('');
-  }
-
-  // ---- BTC / ETH on Binance: the invest part of each "Done" on Got paid, plus any buys logged by hand
-  const dcaLog = () => store.json('my.dca', []).filter((e) => e && moneyIn(e.usd));
-  function dcaOnBinance() {
-    const since = Number(store.get('my.sweptT', '0')) || 0;
-    const logged = dcaLog().filter((e) => e.t > since);
-    const usd = logged.reduce((s, e) => s + e.usd, 0), btc = logged.filter((e) => e.a === 'BTC').reduce((s, e) => s + e.usd, 0);
-    const shown = store.json('my.bnShown', null); // what Binance itself showed, if typed in after the last buy or sweep
-    const useShown = shown && shown.t > since && moneyIn(shown.usd) && (!logged.length || shown.t >= logged[logged.length - 1].t);
-    return { cost: cents(usd), btc: cents(btc), eth: cents(usd - btc), value: useShown ? shown.usd : 0 };
-  }
-  const onBinanceUsd = () => { const d = dcaOnBinance(); return d.value || d.cost; };
-  function renderDca(m) {
-    const d = dcaOnBinance(), w = weekly(m), tg = store.json('my.tangemDca', { usd: 0, btc: '', eth: '' });
-    const val = d.value || d.cost, pct = Math.min(100, Math.floor(100 * val / m.sweepAt));
-    const log = dcaLog().slice(-5).reverse();
-    $('myDca').innerHTML = '<div class="section-head"><h2>Spot BTC &amp; ETH</h2><span class="chip">Simple Earn OFF</span></div>' +
-      '<div class="small muted">Recurring buy: ' + money(w.btc) + ' BTC + ' + money(w.eth) + ' ETH each week (' + money(monthly(m).invest) + '/month).</div>' +
-      '<div class="irow"><span>On Binance' + (d.value ? ' (what Binance shows)' : ' (what you put in)') + '</span><b>' + money(val) + '</b></div>' +
-      (d.value ? '' : '<div class="small muted">BTC ' + money(d.btc) + ' · ETH ' + money(d.eth) + ' since your last move to Tangem</div>') +
-      '<div class="prog-top"><span>Move to Tangem at ' + money(m.sweepAt).replace('.00', '') + '</span><span>' + pct + '%</span></div><div class="bar' + (pct >= 100 ? ' red' : pct >= 75 ? ' amber' : '') + '"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="irow"><span>On Tangem</span><b>' + (tg.btc ? esc(tg.btc) + ' BTC' : '') + (tg.btc && tg.eth ? ' · ' : '') + (tg.eth ? esc(tg.eth) + ' ETH' : '') + (tg.btc || tg.eth ? '' : money(tg.usd || 0) + ' moved') + '</b></div>' +
-      '<div class="row"><button class="btn ghost small" data-my="swept">I moved it to Tangem</button></div>' +
-      '<details class="need"><summary>Log an extra buy, or type what Binance shows</summary><div class="grid8">' +
-      '<div class="inline"><select id="dcaAsset" style="max-width:110px"><option>BTC</option><option>ETH</option></select><input id="dcaUsd" inputmode="decimal" placeholder="$ amount"><button class="btn ghost small" data-my="logOne">Add</button></div>' +
-      '<div class="inline"><input id="bnShown" inputmode="decimal" placeholder="BTC + ETH value on Binance, $"><button class="btn ghost small" data-my="shown">Save</button></div>' +
-      '<div class="inline"><input id="tgBtc" inputmode="decimal" placeholder="BTC on Tangem" value="' + esc(tg.btc || '') + '"><input id="tgEth" inputmode="decimal" placeholder="ETH on Tangem" value="' + esc(tg.eth || '') + '"><button class="btn ghost small" data-my="tangem">Save</button></div>' +
-      (log.length ? '<ol class="mylog">' + log.map((e) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + ' · ' + e.a + '</span><b>' + money(e.usd) + '</b><button class="x" data-my="delDca" data-t="' + e.t + '" aria-label="Remove">×</button></li>').join('') + '</ol>' : '') +
-      '</div></details>';
-  }
-  function renderSweep(m) {
-    const v = onBinanceUsd(), box = $('sweepAlert');
-    box.hidden = !(v >= m.sweepAt);
-    if (!box.hidden) box.innerHTML = '<b>Move your BTC and ETH to Tangem.</b><span>About ' + money(v) + ' is sitting on Binance. Don\'t keep large amounts on an exchange: withdraw it to your Tangem wallet.</span><button class="btn small" data-my="swept">I moved it to Tangem</button>';
-  }
-
-  // ---- spending tracker: one record per month, so the 1st of each month starts fresh by itself.
-  // Type what you spent in your own currency (or $) with a short label and the day; it is converted at the rate you set.
-  // The month's spending money is the spend part of what you logged on Got paid this month (or your usual income),
-  // minus the Claude subscription, which is always set aside first.
-  const spendKey = (d = new Date()) => 'my.spend.' + monthKey(d);
-  const spendGet = (d) => { const s = store.json(spendKey(d), null); return s && Array.isArray(s.e) ? s : { sub: false, e: [] }; };
-  const spendNow = () => spendGet();
-  function spendSave(s, d) {
-    store.setJson(spendKey(d), s);
-    const keep = new Set(Array.from({ length: 13 }, (_, i) => { const x = new Date(); x.setDate(1); x.setMonth(x.getMonth() - i); return 'my.spend.' + monthKey(x); }));
-    try { Object.keys(localStorage).filter((k) => k.startsWith('tv3.my.spend.') && !keep.has(k.slice(4))).forEach((k) => localStorage.removeItem(k)); } catch {}
-  }
-  const isFood = (c) => /food|deliver/i.test(c || ''), isFun = (c) => /^fun\b|outing/i.test(c || '');
-  const spentIn = (s, f = () => true) => cents(s.e.filter((e) => moneyIn(e.usd) && f(e.c)).reduce((a, e) => a + e.usd, 0));
-  function spendBudget(m) { // what this month's spending money is, and where that number comes from
-    const got = cents(thisMonth().reduce((a, e) => a + (e.spend || 0), 0));
-    return got > 0 ? { usd: got, from: 'From Got paid this month' } : { usd: monthly(m).spend, from: 'From your usual income' };
-  }
-  function capBar(name, used, cap, warnAt) {
-    const pct = cap > 0 ? Math.min(100, Math.round(100 * used / cap)) : 0, cls = used >= cap ? ' red' : used >= warnAt ? ' amber' : '';
-    return '<div class="capbox"><div class="prog-top"><b>' + name + '</b><span>' + money(used) + ' of ' + money(cap).replace('.00', '') + '</span></div><div class="bar' + cls + '"><i style="width:' + pct + '%"></i></div>' +
-      (used >= cap ? '<div class="small warn">Cap reached. No more ' + (name === 'Food delivery' ? 'delivery' : 'fun spending') + ' this month.</div>' : used >= warnAt ? '<div class="small caution">' + money(cap - used) + ' left. Slow down.</div>' : '') + '</div>';
-  }
-  function renderSpend(m) {
-    const s = spendNow(), sub = MODES[m.mode].sub, b = spendBudget(m), spent = spentIn(s), left = cents(b.usd - sub - spent);
-    const f = FX(), code = f && f.code ? f.code : 'LYD', rate = f && f.rate > 0 ? f.rate : '';
-    const pct = b.usd - sub > 0 ? Math.min(100, Math.max(0, Math.round(100 * (spent / (b.usd - sub))))) : 100;
-    const now = new Date(), daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
-    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1), lastSpent = spentIn(spendGet(last));
-    const prevLabel = store.get('my.spendLabel', 'food');
-    const rows = s.e.map((e, i) => ({ e, i })).filter((x) => moneyIn(x.e.usd)).sort((a, z) => z.e.t - a.e.t);
-    const row = ({ e, i }) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + ' · ' + esc(e.c || 'spent') + (e.loc ? ' · ' + num(e.loc) + ' ' + esc(e.code || '') : '') + '</span><b>' + money(e.usd) + '</b><button class="x" data-my="delSpend" data-i="' + i + '" aria-label="Remove">×</button></li>';
-    $('mySpend').innerHTML = '<div class="section-head"><h2>Spending money</h2><span class="small muted">' + now.toLocaleDateString(DATELOC, { month: 'long' }) + ' · ' + money(Math.max(0, left)) + ' left</span></div>' +
-      '<div class="srow"><span>' + b.from + '</span><b>' + money(b.usd) + '</b></div>' +
-      '<div class="srow"><span>Claude subscription, set aside</span><b>−' + money(sub) + '</b></div>' +
-      '<div class="srow"><span>Spent so far</span><b>−' + money(spent) + '</b></div>' +
-      '<div class="prog-top"><b>' + (left >= 0 ? money(left) + ' left to spend' : money(-left) + ' over') + '</b><span>' + pct + '% used</span></div><div class="bar' + (left < 0 ? ' red' : pct >= 75 ? ' amber' : '') + '"><i style="width:' + pct + '%"></i></div>' +
-      (left < 0 ? '<div class="small warn">You spent more than this month\'s spending money. Don\'t take it from savings.</div>' : daysLeft <= 5 && left > 0 ? '<div class="note">The month ends soon and ' + money(left) + ' is left. Move some of it to save or invest.</div>' : '') +
-      '<label class="check"><input type="checkbox" data-my="sub"' + (s.sub ? ' checked' : '') + '><span><b>Claude subscription</b> ' + money(sub).replace('.00', '') + (s.sub ? ' · paid' : ' · not paid yet') + '</span></label>' +
-      '<div class="grid8"><b>Log what you spent</b>' +
-      '<div class="inline"><input id="spAmt" inputmode="decimal" placeholder="Amount"><select id="spCur" style="max-width:96px"><option value="loc"' + (store.get('my.spendCur', 'loc') === 'usd' ? '' : ' selected') + '>' + esc(code) + '</option><option value="usd"' + (store.get('my.spendCur', 'loc') === 'usd' ? ' selected' : '') + '>$</option></select></div>' +
-      '<div class="inline"><input id="spLabel" placeholder="What for, e.g. food" value="' + esc(prevLabel) + '" maxlength="30"><input id="spDate" type="date" value="' + ymd(now) + '" max="' + ymd(now) + '" style="max-width:160px"></div>' +
-      '<div class="inline"><label for="spRate" class="small muted" style="align-self:center;white-space:nowrap">1 USD = </label><input id="spRate" inputmode="decimal" placeholder="e.g. 10" value="' + esc(rate) + '" style="max-width:110px"><span class="small muted" style="align-self:center">' + esc(code) + '</span><button class="btn small" data-my="addSpend">Add</button></div>' +
-      '</div>' +
-      (rows.length ? '<ol class="mylog">' + rows.map(row).join('') + '</ol>' : '<p class="small muted">Nothing logged this month yet.</p>') +
-      capBar('Food delivery', spentIn(s, isFood), m.food, m.food * 0.7) + capBar('Fun and outings', spentIn(s, isFun), m.fun, m.fun * 0.7) +
-      (lastSpent > 0 ? '<div class="small muted">' + last.toLocaleDateString(DATELOC, { month: 'long' }) + ': ' + money(lastSpent) + ' spent.</div>' : '') +
-      '<p class="small muted">Labels with "food" or "delivery" count toward your food delivery cap. Starts fresh on the 1st of each month.</p>';
-  }
-
-  function renderMine() {
-    const m = MY();
-    ['myGoal', 'mySpend', 'myDca'].forEach((id) => { $(id).hidden = !m.on; });
-    if (!m.on) { $('sweepAlert').hidden = true; return; }
-    renderGoalCard(m); renderSpend(m); renderDca(m); renderSweep(m);
-  }
-
-  // ---- Got paid: type the amount once; save / invest / spend come from the Claude plan in My setup
-  const paidLog = () => store.json('my.paid', []).filter((e) => e && moneyIn(e.usd));
-  const gpAmount = () => moneyIn($('gpAmount').value);
-  const thisMonth = () => paidLog().filter((e) => monthKey(new Date(e.t)) === monthKey());
-  const ruleText = (md) => 'save ' + num(md.save) + '%, invest ' + num(md.invest) + '%, spend ' + num(md.spend) + '%';
-  function gpTarget() { const L = myGoalLock(); return L && account && L.beneficiary === account && !isFinished(L) && Date.now() / 1000 < L.releaseTime ? L : null; }
-  function renderCoach() {
-    const m = MY(), md = MODES[m.mode], amt = gpAmount(), out = $('gpOut'), lock = $('gpLock');
-    $('gpRule').textContent = T(md.name + ': ' + ruleText(md) + '. Change it in My setup below.');
-    const bar = '<div class="split-bar" aria-hidden="true"><i style="width:' + md.save + '%;background:var(--accent)"></i><i style="width:' + md.invest + '%;background:var(--mint)"></i><i style="width:' + md.spend + '%;background:var(--amber)"></i></div>';
-    lock.hidden = true; $('gpDone').hidden = !(amt > 0);
-    renderPaidLog();
-    if (!(amt > 0)) { out.innerHTML = bar + '<p class="muted">Type the amount and the app splits it for you.</p>'; return; }
-    const x = splitOf(amt, md), btc = cents(x.invest * m.btc / 100), L = gpTarget();
-    const line = (dot, name, v) => '<div class="split-line" style="--dot:var(' + dot + ')"><b>' + name + '</b><span>' + money(v) + '</span></div>';
-    const sub = (t) => '<div class="split-sub">' + t + '</div>';
-    out.innerHTML = bar +
-      line('--accent', 'To save', x.save) + sub(L ? 'Lock it in your ' + money(fmt(L.goal)).replace('.00', '') + ' goal with the button below.' : account ? 'Send it to your Tangem wallet as USDC on Arbitrum One. Make a goal lock to lock it here.' : 'Send it to your Tangem wallet as USDC on Arbitrum One, or connect your wallet to lock it here.') +
-      line('--mint', 'To invest', x.invest) + sub('Keep it in Binance Spot for ' + money(btc) + ' BTC + ' + money(cents(x.invest - btc)) + ' ETH. Keep Simple Earn OFF.') +
-      line('--amber', 'To spend', x.spend) + sub('Move it to the Binance Funding wallet for Claude, food delivery and fun.');
-    if (L && x.save > 0) { lock.hidden = false; lock.textContent = T('Lock ' + money(x.save)); }
-  }
-  function renderPaidLog() {
-    const pl = paidLog(), mon = thisMonth(), box = $('gpLog');
-    if (!pl.length) { box.innerHTML = ''; return; }
-    const sum = (k) => cents(mon.reduce((s, e) => s + (e[k] || 0), 0));
-    box.innerHTML = '<div class="small muted">' + (mon.length ? 'This month: ' + money(sum('usd')) + ' paid in, ' + money(sum('save')) + ' to save.' : 'Nothing logged this month yet.') + '</div>' +
-      '<ol class="gp-log">' + pl.slice(-3).reverse().map((e) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + '</span><b>' + money(e.usd) + '</b></li>').join('') + '</ol>' +
-      '<button class="link-btn small-link" id="gpUndo">Undo last (' + money(pl[pl.length - 1].usd) + ')</button>';
-    $('gpUndo').onclick = () => {
-      const l = paidLog(), e = l.pop(); if (!e) return;
-      store.setJson('my.paid', l); store.setJson('my.dca', dcaLog().filter((d) => d.t !== e.t && d.t !== e.t + 1));
-      renderCoach(); renderMine(); renderToday();
-    };
-  }
-  $('gpAmount').addEventListener('input', renderCoach);
-  $('gpLock').addEventListener('click', () => {
-    const L = gpTarget(), x = splitOf(gpAmount(), MODES[MY().mode]);
-    if (!L || !(x.save > 0)) return renderCoach();
-    openDeposit(L, String(x.save));
-  });
-  $('gpDone').addEventListener('click', () => { // logs the payment and adds the invest part to the BTC/ETH count, so nothing else needs typing
-    const m = MY(), amt = gpAmount(); if (!amt) return toast('Type an amount first.');
-    const x = splitOf(amt, MODES[m.mode]), t = Date.now(), btc = cents(x.invest * m.btc / 100), eth = cents(x.invest - btc);
-    const pl = paidLog(); pl.push({ t, usd: amt, ...x }); store.setJson('my.paid', pl.slice(-200));
-    const l = dcaLog(); if (btc > 0) l.push({ a: 'BTC', usd: btc, t }); if (eth > 0) l.push({ a: 'ETH', usd: eth, t: t + 1 }); store.setJson('my.dca', l.slice(-500));
-    $('gpAmount').value = ''; renderCoach(); renderMine(); renderToday();
-    toast('Logged ' + money(amt) + '. ' + money(x.invest) + ' added to your BTC and ETH.');
-  });
-
-  // ---- one click handler for every button in the cards above
-  document.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-my]'); if (!b || b.tagName === 'INPUT') return;
-    const m = MY(), act = b.dataset.my, now = Date.now();
-    if (act === 'addSpend') {
-      const raw = Number(String($('spAmt').value).replace(/,/g, '').replace('$', '').trim()), cur = $('spCur').value === 'usd' ? 'usd' : 'loc';
-      if (!(raw > 0) || raw >= 1e9) return toast('Type an amount first.');
-      const day = fromYmd($('spDate').value) || new Date(); if (day > new Date()) return toast('Pick today or an earlier day.');
-      const label = ($('spLabel').value.trim().toLowerCase() || 'food').slice(0, 30);
-      const e = { c: label, t: day.getTime() + 12 * 3600e3 };
-      if (cur === 'loc') {
-        const rate = Number(String($('spRate').value).replace(/,/g, '').trim()), f = FX(), code = f && f.code ? f.code : 'LYD';
-        if (!(rate > 0) || rate > 1e7) return toast('Type the rate first: how many ' + code + ' for 1 USD.');
-        if (!f || f.rate !== rate) { store.setJson('fx', { code, rate, at: Math.floor(Date.now() / 1000) }); renderFx(); }
-        Object.assign(e, { usd: cents(raw / rate), loc: raw, code });
-      } else e.usd = cents(raw);
-      if (!(e.usd > 0)) return toast('That is less than one cent.');
-      store.set('my.spendLabel', label); store.set('my.spendCur', cur);
-      const s = spendGet(day); s.e.push(e); spendSave(s, day);
-      const sameMonth = monthKey(day) === monthKey();
-      toast('Logged ' + money(e.usd) + (e.loc ? ' (' + num(e.loc) + ' ' + e.code + ')' : '') + (sameMonth ? '.' : ' in ' + day.toLocaleDateString(DATELOC, { month: 'long' }) + '.'));
-      if (sameMonth && isFood(label) && spentIn(s, isFood) >= m.food) toast('Delivery cap reached. No more delivery this month.', 7000);
-    } else if (act === 'delSpend') { const s = spendNow(); s.e.splice(Number(b.dataset.i), 1); spendSave(s); }
-    else if (act === 'logOne') { const v = moneyIn($('dcaUsd').value); if (!v) return toast('Type an amount first.'); const l = dcaLog(); l.push({ a: $('dcaAsset').value === 'ETH' ? 'ETH' : 'BTC', usd: v, t: now }); store.setJson('my.dca', l.slice(-500)); }
-    else if (act === 'delDca') { store.setJson('my.dca', dcaLog().filter((e) => String(e.t) !== b.dataset.t)); }
-    else if (act === 'shown') { const v = moneyIn($('bnShown').value); store.setJson('my.bnShown', v ? { usd: v, t: now } : null); }
-    else if (act === 'tangem') { const q = (id) => { const v = $(id).value.trim(); return v && Number(v) >= 0 ? v : ''; }; const tg = store.json('my.tangemDca', { usd: 0 }); store.setJson('my.tangemDca', { ...tg, btc: q('tgBtc'), eth: q('tgEth') }); toast('Saved.'); }
-    else if (act === 'swept') { const tg = store.json('my.tangemDca', { usd: 0 }); store.setJson('my.tangemDca', { ...tg, usd: cents((tg.usd || 0) + onBinanceUsd()) }); store.set('my.sweptT', String(now)); store.setJson('my.bnShown', null); toast('Nice. Your Binance BTC and ETH count starts again from zero.'); }
-    else return;
-    renderMine();
-  });
-  document.addEventListener('change', (ev) => { const b = ev.target; if (b.dataset && b.dataset.my === 'sub') { const s = spendNow(); s.sub = b.checked; spendSave(s); renderMine(); } });
-
-  // ---- My setup, on the Got paid screen
-  const MYFIELDS = { myIncome: 'my.income', myGoalIn: 'my.goal', myBackup: 'my.backup', myFood: 'my.food', myFun: 'my.fun', mySweepAt: 'my.sweepAt', myBtcPct: 'my.btcPct' };
-  function mySettingsChanged() {
-    for (const [id, k] of Object.entries(MYFIELDS)) store.set(k, $(id).value.trim());
-    store.set('my.mode', $('myMode').value); store.set('my.on', $('myOn').checked ? '1' : '0');
-    const bp = Number($('myBtcPct').value); $('myBtcNote').textContent = Number.isFinite(bp) && bp >= 0 && bp <= 100 ? 'ETH gets ' + num(100 - bp) + '%.' : 'Use a number from 0 to 100.';
-    renderMine(); renderCoach(); renderToday();
-  }
-  function myBoot() {
-    const m = MY();
-    for (const [id, k] of Object.entries(MYFIELDS)) $(id).value = store.get(k, { 'my.income': '600', 'my.goal': '5000', 'my.food': '50', 'my.fun': '50', 'my.sweepAt': '400', 'my.btcPct': '70' }[k] || '');
-    $('myMode').value = m.mode; $('myOn').checked = m.on;
-    Object.keys(MYFIELDS).concat(['myMode', 'myOn']).forEach((id) => $(id).addEventListener(id === 'myMode' || id === 'myOn' ? 'change' : 'input', mySettingsChanged));
-    $('myBtcNote').textContent = 'ETH gets ' + num(100 - m.btc) + '%.';
-  }
-  $('cTarget').addEventListener('change', () => { store.set('plan.target', $('cTarget').value); renderCoach(); renderMine(); });
-  function renderToday() { // home: one button to the Got paid screen
-    const md = MODES[MY().mode], mon = thisMonth();
-    const line = mon.length ? 'This month: ' + mon.length + ' payment' + (mon.length > 1 ? 's' : '') + ', ' + money(cents(mon.reduce((s, e) => s + e.usd, 0))) + ' in.' : MODES[MY().mode].name + ': ' + ruleText(md) + '.';
-    $('today').innerHTML = '<div class="today-due"><div><span class="label">Got paid?</span><b>Split it in one tap</b><span>' + line + '</span><span>' + streakText() + '</span></div><button class="btn brass" id="todayGo">Got paid</button></div>';
-    $('todayGo').onclick = () => { go('coach'); setTimeout(() => $('gpAmount').focus(), 250); };
-  }
   $('quickAdd').addEventListener('click', () => { // add money: straight to the lock if there is only one you can add to
     if (!account) return toast('Connect your wallet first.');
-    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && Date.now() / 1000 < l.releaseTime);
+    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && !lockState(l).ready && Date.now() / 1000 < l.releaseTime);
     if (mine.length === 1) return openDeposit(mine[0]);
-    if (!mine.length) { go('new'); return toast('Make a lock first, then add money to it.'); }
+    if (!mine.length) { go('new'); return toast('Create a new lock to start saving.'); }
     $('locks').scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Pick which savings to add money to.');
   });
-  function bindGo(root) { root.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go))); }
   async function download(name, text, type) {
     if (NATIVE) { // the Android app cannot save files from a web page, so copy instead
       try { await navigator.clipboard.writeText(text); toast('Copied to your clipboard. Paste it into a note or email to keep it.', 8000); }
@@ -956,7 +697,7 @@
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 
-  // ------------------------------------------------------------------ coach: history + streak (from the blockchain, not this device)
+  // Deposit history for the current wallet
   let history = null, historyFor = '', historyFailed = false;
   // Deposits into each lock, cached per lock: after the first full look-back, only new blocks are fetched.
   const HWIN = 9_900_000, HWINDOWS = 13;
@@ -988,37 +729,41 @@
   }
   let historyAt = 0, historyLoaded = false;
   async function loadHistory(fromCacheOnly) {
-    const who = viewer(); if (!who || !LOCKS.length) { history = []; renderHistory(); return; }
-    if (fromCacheOnly || !history) { history = buildHistory(who); renderHistory(); renderToday(); renderFun(); }
-    if (fromCacheOnly) return;
+    const who = viewer();
+    if (!who || !LOCKS.length) {
+      history = []; historyLoaded = true; historyFailed = false; historyFor = '';
+      renderHistory(); renderSavings(); return;
+    }
     const key = who + LOCKS.map((l) => l.addr).join();
-    if (historyFor === key && Date.now() - historyAt < 50000) return;
+    if (historyFor !== key || !history) {
+      historyLoaded = historyFailed = false;
+      history = buildHistory(who);
+      renderHistory(); renderSavings();
+    }
+    if (fromCacheOnly) return;
+    if (historyLoaded && historyFor === key && Date.now() - historyAt < 50000) return;
     historyFor = key; historyAt = Date.now();
     const before = (history || []).length;
     try {
       const head = await main.getBlockNumber();
       await Promise.all(LOCKS.map((l) => lockHistory(l, head)));
-    } catch { historyFor = ''; historyFailed = true; renderHistory(); return; }
+    } catch {
+      if (historyFor === key) { historyFor = ''; historyFailed = true; renderHistory(); }
+      return;
+    }
+    if (historyFor !== key || viewer() !== who) return;
     historyFailed = false; historyLoaded = true;
     history = buildHistory(who);
-    renderHistory(); renderToday(); if (history.length !== before) renderLocks(); renderFun();
+    renderHistory(); if (history.length !== before) renderLocks(); renderSavings();
   }
-  function streak() { // months in a row with at least one deposit; the current month only counts once you save in it
-    if (!history) return 0;
-    const months = new Set(history.filter((h) => h.time).map((h) => monthKey(new Date(h.time * 1000))));
-    const d = new Date(); d.setDate(1); let s = 0;
-    for (let i = 0; i < 240; i++) { if (months.has(monthKey(d))) s++; else if (i > 0) break; d.setMonth(d.getMonth() - 1); }
-    return s;
-  }
-  function streakText() { const s = streak(); return s ? 'Streak: ' + s + ' month' + (s > 1 ? 's' : '') + ' in a row.' : 'Start your streak this month.'; }
   function renderHistory() {
     const box = $('history');
+    if (!viewer()) { box.textContent = 'Connect your wallet to see your savings.'; return; }
     if (!history || (!history.length && !historyLoaded)) { box.innerHTML = '<p class="muted">' + (historyFailed ? 'Could not load your deposits right now. It will try again in a minute.' : 'Loading your deposits from the blockchain…') + '</p>'; return; }
-    if (!history.length) { box.innerHTML = '<p class="muted">No deposits yet. Your first one starts the streak.</p>'; return; }
+    if (!history.length) { box.innerHTML = '<p class="muted">No deposits yet.</p>'; return; }
     const total = history.reduce((s, h) => s + fmt(h.amount), 0);
-    $('streakNum').textContent = String(streak());
-    box.innerHTML = '<div class="small muted">' + history.length + ' deposits · ' + money(total) + ' saved in the last year</div>' +
-      '<ol class="hist">' + history.slice(0, 12).map((h) => '<li><span>' + dateStr(h.time) + (h.fromMe ? '' : ' <span class="muted small">from exchange or other</span>') + '</span><b>+' + num(fmt(h.amount)) + ' ' + h.sym + '</b><a class="mono small" target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + h.tx + '">view</a></li>').join('') + '</ol>';
+    box.innerHTML = '<div class="small muted">' + history.length + (history.length === 1 ? ' deposit · ' : ' deposits · ') + money(total) + ' deposited</div>' +
+      '<ol class="hist">' + history.map((h) => '<li><span>' + dateStr(h.time) + (h.fromMe ? '' : ' <span class="muted small">from exchange or other</span>') + '</span><b>+' + num(fmt(h.amount)) + ' ' + h.sym + '</b><a class="small" target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + encodeURIComponent(h.tx) + '">view</a></li>').join('') + '</ol>';
   }
 
   // ------------------------------------------------------------------ savings over time (display only, built from deposit history)
@@ -1072,7 +817,7 @@
   }
   function monthLine() { // "+$180 locked this month"
     const el = $('monthLine'); if (!el) return;
-    if (!viewer() || !history) { el.hidden = true; return; }
+    if (!viewer() || !history || (!history.length && !historyLoaded)) { el.hidden = true; return; }
     const m = new Date(); m.setDate(1); m.setHours(0, 0, 0, 0);
     const sum = history.filter((h) => h.time * 1000 >= m.getTime()).reduce((s, h) => s + fmt(h.amount), 0);
     el.hidden = false; el.className = 'chip' + (sum > 0 ? ' up' : '');
@@ -1099,101 +844,7 @@
   });
   $('fxLine').addEventListener('click', () => go('setup'));
 
-  // ------------------------------------------------------------------ levels and badges (just for fun: they never touch your money)
-  const LEVELS = [['New saver', 0, '#6E6E78', '#8E8E96'], ['Bronze', 100, '#B0703C', '#E0A26A'], ['Silver', 500, '#8C96A8', '#D6DCE6'], ['Gold', 1000, '#C9971C', '#FFD66B'],
-    ['Platinum', 2500, '#5FB3C4', '#C6F1F7'], ['Diamond', 5000, '#4F8BFF', '#B79BFF'], ['Legend', 10000, '#FF6FA8', '#FFB547']];
-  const levelOf = (usd) => { let i = 0; LEVELS.forEach((x, k) => { if (usd >= x[1]) i = k; }); return i; };
-  const BI = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
-  const B_ICONS = {
-    lock: BI('<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'), plus: BI('<path d="M12 5v14M5 12h14"/>'),
-    target: BI('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>'), layers: BI('<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>'),
-    flame: BI('<path d="M12 21c4 0 6.5-2.6 6.5-6.2 0-3.6-2.6-5.6-4-8.8-1.5 2-2 3.4-2.3 5-1.2-1-1.7-2.3-1.9-3.6C8 9.4 5.5 11.7 5.5 14.8 5.5 18.4 8 21 12 21z"/>'),
-    clock: BI('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), cal: BI('<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
-    swap: BI('<path d="M4 10h13l-4-4M20 14H7l4 4"/>'), star: BI('<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'),
-    medal: BI('<circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3.5h4l2 4 2-4h4l-2.5 6.3"/>'),
-  };
-  const BADGES = [
-    ['first-lock', 'First lock', 'Make your first lock.', 'lock', '#7C5CFF', '#4F8BFF', (c) => c.locks >= 1],
-    ['first-dep', 'First deposit', 'Put money into a lock.', 'plus', '#1FC7B6', '#52E08F', (c) => c.deps >= 1],
-    ['big-dep', 'Big move', 'Lock $100 or more in one go.', 'star', '#FFB547', '#FF7A59', (c) => c.biggest >= 100],
-    ['three-locks', 'Three goals', 'Have 3 locks saving at once.', 'layers', '#4F8BFF', '#22C7E8', (c) => c.active >= 3],
-    ['streak-3', 'On a roll', 'Save 3 months in a row.', 'flame', '#FF7A59', '#FFB547', (c) => c.streak >= 3],
-    ['streak-6', 'Habit', 'Save 6 months in a row.', 'flame', '#FF6FA8', '#FF7A59', (c) => c.streak >= 6],
-    ['streak-12', 'Unstoppable', 'Save 12 months in a row.', 'flame', '#B467FF', '#FF6FCF', (c) => c.streak >= 12],
-    ['months-3', 'Steady', 'Lock money in 3 different months.', 'cal', '#1FC7B6', '#4F8BFF', (c) => c.months >= 3],
-    ['patient-90', 'Patient', 'Keep money locked for 90 days.', 'clock', '#5FB3C4', '#4F8BFF', (c) => c.oldestDays >= 90],
-    ['patient-365', 'One year strong', 'Keep money locked for a full year.', 'clock', '#B467FF', '#4F8BFF', (c) => c.oldestDays >= 365],
-    ['direct', 'Straight in', 'Send money to a lock straight from an exchange.', 'swap', '#22B573', '#45E0A6', (c) => c.external >= 1],
-    ['goal-hit', 'Goal reached', 'Reach a savings goal.', 'target', '#22B573', '#45E0A6', (c) => c.goalHit],
-  ];
-  function badgeCtx() {
-    const now = Date.now() / 1000, h = history || [];
-    const live = LOCKS.filter((l) => l.balance > 0n), liveAddr = new Set(live.map((l) => l.addr));
-    const oldest = h.filter((x) => liveAddr.has(x.to) && x.time).reduce((m, x) => Math.min(m, x.time), now);
-    return { locks: LOCKS.length, deps: h.length, biggest: h.reduce((m, x) => Math.max(m, fmt(x.amount)), 0), active: LOCKS.filter((l) => !isFinished(l)).length,
-      streak: streak(), months: new Set(h.filter((x) => x.time).map((x) => new Date(x.time * 1000).toISOString().slice(0, 7))).size,
-      oldestDays: (now - oldest) / DAY, external: h.filter((x) => !x.fromMe).length, goalHit: LOCKS.some((l) => l.kind === 'goal' && l.balance > 0n && l.balance >= l.goal) };
-  }
-  const badgeKey = (w) => 'bdg.' + w.toLowerCase();
-  function earnedBadges() { // earned badges are remembered, so a badge stays yours after you withdraw
-    const w = viewer(); if (!w || !history) return new Set();
-    const c = badgeCtx(); const now = BADGES.filter((b) => b[6](c)).map((b) => b[0]);
-    const kept = account && w === account ? (store.json(badgeKey(w), null)?.ids || []) : [];
-    return new Set([...kept, ...now]);
-  }
-  function checkBadges() { // celebrate a new badge or level once, the first time you earn it
-    if (!account || viewer() !== account || !historyLoaded || !loadedOnce || !$('cheer').hidden) return;
-    const st = store.json(badgeKey(account), null); const ids = [...earnedBadges()];
-    const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total);
-    if (!st) { store.setJson(badgeKey(account), { ids, lv }); return; } // first look: no party for old progress
-    const fresh = ids.filter((i) => !st.ids.includes(i));
-    if (lv > (st.lv || 0)) { store.setJson(badgeKey(account), { ids: st.ids, lv }); return cheer(LEVELS[lv][2], LEVELS[lv][3], B_ICONS.medal, 'You are ' + (lv === 6 ? 'a Legend' : LEVELS[lv][0]) + '!', 'You have ' + money(total) + ' locked. ' + (LEVELS[lv + 1] ? money(LEVELS[lv + 1][1] - total) + ' to ' + LEVELS[lv + 1][0] + '.' : 'That is the top level.')); }
-    if (fresh.length) { const b = BADGES.find((x) => x[0] === fresh[0]); store.setJson(badgeKey(account), { ids: [...st.ids, fresh[0]], lv: Math.max(lv, st.lv || 0) }); return cheer(b[4], b[5], B_ICONS[b[3]], 'New badge: ' + b[1], b[2].replace(/\.$/, '') + ': done. See all your badges under Achievements.'); }
-  }
-  function cheer(c1, c2, icon, title, text) {
-    $('cheerPct').innerHTML = '<span class="badge-ico big" style="--g1:' + c1 + ';--g2:' + c2 + '">' + icon + '</span>';
-    $('cheerTitle').textContent = title; $('cheerText').textContent = text; $('cheerOk').textContent = 'Nice!'; $('cheer').hidden = false;
-  }
-  function renderLevel() {
-    const w = viewer(); const box = $('levelRow'); if (!box) return;
-    if (!w || !loadedOnce) { box.hidden = true; return; }
-    const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total), nx = LEVELS[lv + 1];
-    const pct = nx ? Math.min(100, (total - LEVELS[lv][1]) / (nx[1] - LEVELS[lv][1]) * 100) : 100;
-    const n = earnedBadges().size;
-    box.hidden = false;
-    box.innerHTML = '<span class="badge-ico" style="--g1:' + LEVELS[lv][2] + ';--g2:' + LEVELS[lv][3] + '">' + B_ICONS.medal + '</span><span class="mmid"><b>' + LEVELS[lv][0] + (lv ? ' saver' : '') + '</b><span>' + (nx ? money(nx[1] - total) + ' to ' + nx[0] : 'Top level reached') + ' · ' + n + ' of ' + BADGES.length + ' badges</span><span class="lvbar"><i style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,' + LEVELS[lv][2] + ',' + LEVELS[lv][3] + ')"></i></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
-  }
-  function renderBadges() {
-    const w = viewer(); const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total);
-    $('lvList').innerHTML = LEVELS.map((x, k) => '<div class="lv' + (k <= lv && w ? ' got' : '') + '"><span class="badge-ico" style="--g1:' + x[2] + ';--g2:' + x[3] + '">' + B_ICONS.medal + '</span><b>' + x[0] + '</b><span>' + (k ? money(x[1]).replace('.00', '') : 'Start') + '</span></div>').join('');
-    const got = earnedBadges();
-    $('badgeGrid').innerHTML = BADGES.map((b) => '<div class="bdg' + (got.has(b[0]) ? ' got' : '') + '"><span class="badge-ico" style="--g1:' + b[4] + ';--g2:' + b[5] + '">' + B_ICONS[b[3]] + '</span><b>' + b[1] + '</b><span>' + b[2] + '</span></div>').join('');
-    $('badgeCount').textContent = got.size + ' of ' + BADGES.length + ' earned';
-  }
-  $('levelRow').addEventListener('click', () => go('badges'));
-  function renderFun() { renderCharts(); monthLine(); renderFx(); renderLevel(); if (page === 'badges') renderBadges(); checkBadges(); }
-
-  // ------------------------------------------------------------------ coach: lessons
-  const LESSONS = [
-    ['Pay yourself first', 'Lock your savings the day you get paid, before you spend anything. Saving what is left at the end of the month usually means saving nothing.'],
-    ['Start with an emergency fund', 'Aim for about 3 months of living costs that you can reach quickly. Keep that part flexible, not in a long lock. Lock the money beyond it.'],
-    ['Small and steady beats big and rare', 'Locking a fixed amount every payday builds the habit. The streak counter is here to help you keep going.'],
-    ['The 24-hour rule', 'Want to buy something you did not plan for? Wait a day. Most urges pass. If you still want it tomorrow, decide then.'],
-    ['Why a lock helps', 'Willpower runs out. A lock removes the choice, so the decision you made calmly is the one that sticks.'],
-    ['Stablecoins are not a bank account', 'USDC and USDT aim to stay at $1, but they are run by companies (Circle, Tether) that can freeze addresses. Spread large savings across more than one place.'],
-    ['Scams to watch for', 'No real app will ask for your recovery phrase. Only open TimeVault from your saved home-screen icon, never from a link someone sends you.'],
-    ['Locked means locked', 'TimeVault has no early exit, on purpose. Before you lock, ask: could I need this money before the goal or the date? If yes, lock less.'],
-    ['Keep a small buffer', 'Even living at home, things come up: a broken phone, a family need, a good opportunity. Keep 1 to 2 months of your spending outside the lock, and lock the rest.'],
-    ['Look-alike address scams', 'Scammers send you tiny amounts from addresses that start and end like yours or your lock\'s, hoping you copy the fake one from your history. Never copy an address from history. Copy it from TimeVault, and check the whole address.'],
-    ['Pick realistic goals', 'A goal you can reach in 3 to 6 months keeps you motivated. When you hit it, set the next one a bit higher.'],
-  ];
-  function renderLessons() {
-    const read = new Set(store.json('lessons.read', []));
-    $('lessons').innerHTML = LESSONS.map(([t, b], i) => '<details class="lesson' + (read.has(i) ? ' read' : '') + '" data-i="' + i + '"><summary>' + (read.has(i) ? '✓ ' : '') + esc(t) + '</summary><p>' + esc(b) + '</p></details>').join('');
-    $('lessons').querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => { if (d.open) { const r = new Set(store.json('lessons.read', [])); r.add(Number(d.dataset.i)); store.setJson('lessons.read', [...r]); } }));
-    $('lessonCount').textContent = read.size + ' / ' + LESSONS.length + ' read';
-  }
-
+  function renderSavings() { renderCharts(); monthLine(); renderFx(); }
   // ------------------------------------------------------------------ safety screen
   async function renderSelf() {
     $('selfList').innerHTML = SELF.items.map((i) => '<li class="' + (i.ok ? 'ok' : 'bad') + '">' + (i.ok ? '✓ ' : '✗ ') + esc(i.label) + '</li>').join('');
@@ -1251,7 +902,7 @@
       // reminders the day before and the moment a lock opens (date locks, and goal locks' backup dates)
       let n = 0;
       for (const l of LOCKS) {
-        if (n >= 40 || l.balance === 0n) continue;
+        if (n >= 40 || !l.balance || lockState(l).ready) continue;
         const name = l.name || (l.kind === 'goal' ? 'your ' + num(fmt(l.goal)) + ' ' + l.sym + ' goal' : 'your ' + l.sym + ' lock');
         const open = new Date(l.releaseTime * 1000), before = new Date(open.getTime() - 86400000);
         const what = l.kind === 'goal' ? 'reaches its backup date' : 'opens';
@@ -1274,12 +925,9 @@
   });
 
   // ------------------------------------------------------------------ boot
-  bindGo(document);
-  $('dialTicks').innerHTML = Array.from({ length: 60 }, (_, i) => { const a = i / 60 * 2 * Math.PI, r1 = i % 5 ? 50 : 48, r2 = 54; return '<line' + (i % 5 ? '' : ' class="major"') + ' x1="' + (60 + r1 * Math.sin(a)).toFixed(2) + '" y1="' + (60 - r1 * Math.cos(a)).toFixed(2) + '" x2="' + (60 + r2 * Math.sin(a)).toFixed(2) + '" y2="' + (60 - r2 * Math.cos(a)).toFixed(2) + '"/>'; }).join('');
   if (NATIVE) $('testsLink').href = TESTS_URL;
   $('wcId').value = store.get('wcid');
-  myBoot();
-  renderLessons(); codeFingerprints(); applyType();
+  codeFingerprints(); applyType();
   window.history.replaceState({ tv: 'home', d: 0 }, ''); show('home');
   setAccount('');
   setTimeout(() => initWc(false).catch(() => {}), 400); // paint first, then reconnect the wallet

@@ -4,9 +4,7 @@
 
 A phone app that locks your USDC or USDT on Arbitrum One until you reach a savings goal, or until a backup date, whichever comes first. Nobody can take the money out early, including you. When it unlocks, it can only pay your own wallet.
 
-It also has a "Got paid" screen: type what a client paid you once and it splits it into save, invest and spend using your Claude Max or Pro percentages (Max: 50 / 16.67 / 33.33, Pro: 60 / 20 / 20). The save part locks with one tap through the normal deposit screen, and Done logs the payment and adds the invest part to your BTC/ETH count. It also has a streak counter (months in a row you saved) and short money lessons.
-
-"My setup" (on the Got paid screen) holds the one-time settings, and the home screen shows a Tangem savings goal card (months left and backup date), a BTC/ETH card with a reminder to move it to Tangem at $400, and a spending tracker: log what you spent in dinar (or $) with a label and a date, it converts at your own rate and shows how much of this month's spending money is left after the Claude subscription, with food-delivery and fun caps. It resets on the 1st. Binance amounts are typed in by hand: the app never connects to an exchange or asks for keys.
+Create a savings goal with a backup date or choose a fixed unlock date. Home shows your total savings and how much is ready to withdraw. Open a lock to see its progress, or choose **Deposits** to review transfers on Arbiscan.
 
 There is no server, no account and no company holding your coins. The app is a single web page that talks directly to the Arbitrum blockchain and to your wallet. It works with any wallet app that supports WalletConnect, such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.
 
@@ -118,7 +116,7 @@ The Android app is the same page with the same safety core, packaged as a real a
 
 - The three libraries are bundled inside the app instead of loaded from the internet. The build downloads each one and stops if its fingerprint differs from the pinned value.
 - Scripts may only come from inside the app (`'self'`) and the exact inline-script hashes.
-- Payday notifications use the phone's own notification system. The next 26 paydays are scheduled at 9:00 and reset whenever the plan changes.
+- Android can remind you before a lock reaches its unlock or backup date. Enable reminders in Settings.
 
 GitHub builds it: `.github/workflows/android.yml` runs on every change to `source/` or `android/` and publishes a signed `TimeVault.apk` under **Releases**. The release notes list the APK's sha256, its signing certificate and the code fingerprints.
 
