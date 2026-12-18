@@ -1,12 +1,12 @@
 {
   "name": "TimeVault",
   "short_name": "TimeVault",
-  "description": "Lock your savings until you reach your goal.",
+  "description": "Track savings goals and countdowns.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0F0F12",
-  "theme_color": "#0F0F12",
+  "background_color": "#f6f6fb",
+  "theme_color": "#f6f6fb",
   "icons": [
     {
       "src": "icon-192.png",
