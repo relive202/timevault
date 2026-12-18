@@ -47,6 +47,7 @@
   const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
   if (NATIVE) document.body.classList.add('native');
 
+  const coinName = sym => sym === 'USDT' ? 'USDT0 (USDT)' : sym;
   const SELF = TV.selfCheck(ethers);
   if (!SAME_DEC) { SELF.ok = false; SELF.items.push({ label: 'all coins use the same decimals', ok: false }); }
   if (!SELF.ok) document.body.classList.add('broken');
@@ -72,15 +73,48 @@
   });
   // A deposit whose receipt has not been seen yet. Until it settles, another deposit to the same lock is refused,
   // so a slow network can't make you lock the same money twice.
-  const pendKey = (lock) => 'pend.' + String(lock).toLowerCase();
+  const pendKey = lock => 'pend.' + lock.toLowerCase();
+  const deposits = new Set();
   async function checkPending(lock) {
-    const p = store.json(pendKey(lock), null); if (!p || !p.hash) return;
-    const rc = await main.getTransactionReceipt(p.hash).catch(() => undefined);
-    if (rc || Date.now() - (p.t || 0) > 3 * 3600 * 1000) { store.set(pendKey(lock), ''); return; } // settled, or old enough to have been dropped
-    throw new TV.Refused('Your last deposit to this lock is still on its way. Wait for it to arrive before adding more, so you don\'t lock the same money twice.');
+    const key = pendKey(lock), previous = store.json(key, null);
+    if (!previous) return;
+    const results = await Promise.allSettled(providers.map(p => p.getTransactionReceipt(previous.hash)));
+    const receipts = results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
+    if (receipts.length >= 2 && receipts.every(rc => rc.status === receipts[0].status && rc.blockHash === receipts[0].blockHash)) {
+      store.set(key, '');
+      if (receipts[0].status === 1) throw new TV.Refused('Your previous deposit was confirmed. Check the updated balance before adding more.');
+      return;
+    }
+    throw new TV.Refused('Previous deposit unresolved. Check your wallet history before retrying. Transaction ' + previous.hash);
+  }
+  async function depositOnce(lock, amount) {
+    const key = pendKey(lock);
+    if (deposits.has(key)) throw new TV.Refused('Already waiting for this deposit.');
+    deposits.add(key);
+    const submit = async () => {
+      await checkPending(lock);
+      const probe = 'probe.' + key;
+      store.set(probe, 'ok');
+      if (store.get(probe) !== 'ok') throw new TV.Refused('Device storage unavailable. Deposit stopped.');
+      store.set(probe, '');
+      const result = await guard.deposit({ lock, amount });
+      store.set(key, '');
+      return result;
+    };
+    try {
+      if (!navigator.locks?.request) return await submit();
+      return await navigator.locks.request('tv3.' + key, { ifAvailable: true }, held => {
+        if (!held) throw new TV.Refused('A deposit is already open in another tab.');
+        return submit();
+      });
+    } finally { deposits.delete(key); }
   }
 
   function setAccount(a, c) {
+    $('backupPrompt').hidden = true;
+    $('recoveryNote').hidden = true;
+    $('backupText').value = $('backupFile').value = '';
+    ++exSeq; $('depSheet').hidden = true; exStop(); exLock = null;
     account = a ? ethers.getAddress(a) : ''; chainId = Number(c || 0);
     const p = $('netPill');
     document.querySelectorAll('[data-connect]').forEach((b) => { b.textContent = account ? 'Disconnect' : 'Connect wallet'; b.className = account ? 'btn ghost small' : b.dataset.cls; });
@@ -92,6 +126,7 @@
     refresh();
   }
   async function ensureArbitrum() {
+    if (!SELF.ok) throw new TV.Refused('Safety check failed. Do not use this copy.');
     if (!eip) throw new TV.Refused('Connect your wallet first.');
     await wakeConnection();
     const c = Number(await eip.request({ method: 'eth_chainId' }));
@@ -101,7 +136,7 @@
   }
   async function initWc(connectNow) {
     const projectId = store.get('wcid') || BUILT_IN_WC_ID;
-    if (!projectId) { if (connectNow) { go('setup'); document.querySelector('details.advanced').open = true; $('wcId').focus(); toast('This copy of TimeVault needs a WalletConnect Project ID. Add one under Advanced.', 8000); } return; }
+    if (!projectId) { if (connectNow) { go('setup'); $('wcId').closest('details').open = true; $('wcId').focus(); toast('This copy of TimeVault needs a WalletConnect Project ID. Add one under Advanced.', 8000); } return; }
     if (!wc) {
       const { EthereumProvider } = window['@walletconnect/ethereum-provider'];
       wc = await EthereumProvider.init({
@@ -160,6 +195,8 @@
       }[s.action];
       $('cfTitle').textContent = lines[0]; $('cfLead').textContent = lines[1];
       if (s.action === 'deposit' && s.lock) lines[3] += ' ' + opensText(s.lock);
+      if (s.lock) lines[3] += ' Arbitrum One · ' + coinName(s.lock.sym) + ' · token contract ' + TOKENS[s.lock.sym].address;
+      if (s.action === 'create') lines[3] += ' ' + opensText(s.lock);
       $('cfAddr').textContent = lines[2]; $('cfText').textContent = lines[3];
       $('confirm').hidden = false; $('cfGo').focus();
       const done = (v) => { $('confirm').hidden = true; $('cfGo').onclick = $('cfNo').onclick = null; if (v) { waiting(true); if (isTouch()) setTimeout(openWalletApp, 700); } resolve(v); };
@@ -180,7 +217,7 @@
     $('wbSub').textContent = 'Your wallet app should open with the request. It can take a few seconds to show up.';
     if (on) waitT = setTimeout(() => {
       $('wbStop').hidden = false;
-      $('wbSub').textContent = 'Not showing up? Tap Open wallet and keep it open on its main screen for a few seconds. Still nothing? Tap Stop waiting and try again.';
+      $('wbSub').textContent = 'Not showing up? Tap Open wallet and keep it open on its main screen for a few seconds. Stop waiting only hides this screen. Check the wallet before retrying.';
     }, 25000);
   }
   function openWalletApp() {
@@ -202,7 +239,38 @@
   const isHidden = (w, a) => store.json(hiddenKey(w), []).includes(a.toLowerCase());
   // finished = empty AND (its date has passed OR money went in before, i.e. it was withdrawn)
   const isFinished = (l) => l.balance === 0n && (Date.now() / 1000 >= l.releaseTime || !!(history && history.some((h) => h.to === l.addr)));
-  const addLock = (w, entry) => { const l = getList(w).filter((x) => x.addr.toLowerCase() !== entry.addr.toLowerCase()); l.push(entry); store.setJson(listKey(w), l); };
+  const backupKey = w => 'recovery.' + w.toLowerCase();
+  function saveIndex(w, entries) {
+    const addresses = [...new Set([...store.json(backupKey(w), []), ...entries.map(e => e.addr)])];
+    store.setJson(backupKey(w), addresses);
+    const saved = new Set(store.json(backupKey(w), []));
+    return addresses.every(a => saved.has(a));
+  }
+  function addLock(w, entry) {
+    const list = getList(w);
+    const existing = list.find(x => x.addr.toLowerCase() === entry.addr.toLowerCase());
+    if (existing) Object.assign(existing, entry);
+    else list.push(entry);
+    const saved = saveIndex(w, list);
+    store.setJson(listKey(w), list);
+    if (!saved || !getList(w).some(x => x.addr === entry.addr))
+      throw new Error('Could not save this lock. Record its address before depositing: ' + entry.addr);
+  }
+  function exportBackup(who) {
+    const entries = getList(who);
+    const addresses = [...new Set([...store.json(backupKey(who), []), ...entries.map(e => e.addr)])];
+    if (!addresses.length) return toast('No saved locks for this wallet.');
+    const locks = addresses.map(address => {
+      const entry = entries.find(e => e.addr === address);
+      const l = LOCKS.find(l => l.addr === address && l.beneficiary === who);
+      return { address, name: entry?.name, type: l?.kind, coin: l?.sym,
+        goal: l?.kind === 'goal' ? ethers.formatUnits(l.goal, 6) : undefined,
+        unlock: l ? new Date(l.releaseTime * 1000).toISOString() : undefined };
+    });
+    const data = { app: 'TimeVault', wallet: who, network: 'Arbitrum One', exported: new Date().toISOString(), locks };
+    return download('timevault-backup.json', JSON.stringify(data, null, 2), 'application/json');
+  }
+
   const verified = new Map();   // addr -> verified lock info (this session)
   const rejected = new Map();   // addr -> reason
 
@@ -213,7 +281,7 @@
   const serL = (L) => ({ ...L, goal: big(L.goal), balance: big(L.balance) });
   const deL = (o) => ({ ...o, goal: unbig(o.goal), balance: unbig(o.balance) });
   async function verifyCached(addr, who) {
-    if (verified.has(addr)) return verified.get(addr);
+    if (verified.get(addr)?.beneficiary === ethers.getAddress(who)) return verified.get(addr);
     const saved = store.json('v.' + addr.toLowerCase(), null);
     if (saved && saved.addr === addr && saved.beneficiary === ethers.getAddress(who)) { const L = deL(saved); verified.set(addr, L); return L; }
     const L = await TV.verifyLock(ethers, verifyCfg, addr, { beneficiary: who });
@@ -232,6 +300,7 @@
     if (shownFor !== who) { // first look at this wallet: show the last known numbers right away
       shownFor = who; loadedOnce = false; lastSig = '';
       history = null; historyFor = ''; historyLoaded = historyFailed = false;
+      if (getList(who).length) saveIndex(who, getList(who));
       const c = store.json(cacheKey(who), null);
       if (c) { WALLET = Object.fromEntries(Object.entries(c.w || {}).map(([k, v]) => [k, BigInt(v)])); LOCKS = (c.l || []).map(deL); }
       else { WALLET = {}; LOCKS = []; }
@@ -300,7 +369,7 @@
       : (viewer() ? 'Loading balances…' : '');
     $('menuWallet').textContent = viewer() ? short(viewer()) + (account ? '' : ' (view only)') : 'Not connected';
     $('gasHint').hidden = !(WALLET.ETH !== undefined && WALLET.ETH < ethers.parseEther('0.0002'));
-    for (const o of $('lkToken').options) o.textContent = o.value + (WALLET[o.value] !== undefined ? ' (you have ' + num(fmt(WALLET[o.value])) + ')' : '');
+    for (const o of $('lkToken').options) o.textContent = coinName(o.value) + (WALLET[o.value] !== undefined ? ' (you have ' + num(fmt(WALLET[o.value])) + ')' : '');
     renderLocks(); updateSummary(); checkMilestones(); renderSavings();
   }
 
@@ -402,7 +471,7 @@
   const ACT_ADD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
   const ACT_EX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h13l-4-4M20 14H7l4 4"/></svg>';
   const ACT_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
-  const ACT_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>';
+
   function renderLockView() {
     const v = $('lockView'); const l = LOCKS.find((x) => x.addr === viewAddr);
     if (!l) { v.innerHTML = '<div class="empty">This lock is no longer in your list.</div>'; return; }
@@ -423,8 +492,8 @@
       '<div class="group">' +
         (g ? row('Opens at', num(fmt(l.goal)) + ' ' + l.sym) + row('Backup date', dateStr(l.releaseTime)) : row('Opens on', dateStr(l.releaseTime))) +
         row('Pays out to', '<span class="mono">' + short(l.beneficiary) + '</span>' + (mine ? ' (you)' : '')) +
-        row('Coin', l.sym + ' on Arbitrum One') +
-        row('Safety check', '<span class="ok-text">✓ Genuine lock</span>') +
+        row('Coin', coinName(l.sym) + ' on Arbitrum One') +
+        row('Verification', 'Rechecked before signing') +
       '</div>' +
       '<details class="group pad"><summary>Lock address and details</summary><p class="small caution">Only ever send ' + l.sym + ' on the Arbitrum One network to this address, using Add money. Any other coin or network sent here is lost forever.</p><div class="mono small">Lock ' + l.addr + '<br>Coin ' + l.token + '<br>Pays to ' + l.beneficiary + '<br>Contract ' + (g ? 'GoalTimelock' : 'TokenTimelock (OpenZeppelin)') + '<br><a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">Open on Arbiscan</a></div>' + (l.balance === 0n ? '<button class="btn ghost small" data-hide="' + l.addr + '" style="margin-top:10px">Hide this lock</button>' : '') + '</details>';
     if (detOpen) v.querySelector('details').open = true;
@@ -433,7 +502,6 @@
     if (mine && !s.timeUp && !s.goalHit) act(ACT_ADD, 'Add money', () => openDeposit(l));
     if (mine && !s.timeUp && !s.goalHit) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
     if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
-    act(ACT_COPY, 'Copy address', async () => { try { await navigator.clipboard.writeText(l.addr); toast('Lock address copied. Only send ' + l.sym + ' on Arbitrum One to it.', 7000); } catch { toast('Open "Lock address and details" to copy it.'); } });
     acts.style.gridTemplateColumns = 'repeat(' + acts.children.length + ', 1fr)';
     bindHide(v);
     v.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { store.set('range', b.dataset.range); renderCharts(); }));
@@ -441,10 +509,17 @@
   }
 
 
+  let actionPending = false;
   async function run(btn, fn) {
+    if (actionPending) return toast('A wallet request is still pending. Check your wallet first.');
+    actionPending = true;
     const lbl = btn.querySelector('.lbl') || btn; const t = lbl.textContent; btn.disabled = true; lbl.textContent = 'Working…';
     const stopped = new Promise((_, rej) => { stopWait = () => rej(new TV.Refused('Stopped waiting. If you still approve it in your wallet, it can go through, so check your savings before trying again.')); });
-    try { await Promise.race([fn(), stopped]); } catch (e) { toast(nice(e), 10000); } finally { stopWait = null; waiting(false); btn.disabled = false; lbl.textContent = t; historyAt = 0; lastSig = ''; refresh(); }
+    const action = Promise.resolve().then(fn).finally(() => {
+      actionPending = false;
+      if (!stopWait) { historyAt = 0; lastSig = ''; refresh(); }
+    });
+    try { await Promise.race([action, stopped]); } catch (e) { toast(nice(e), 10000); } finally { stopWait = null; waiting(false); btn.disabled = false; lbl.textContent = t; historyAt = 0; lastSig = ''; refresh(); }
   }
 
   // ------------------------------------------------------------------ deposit sheet
@@ -462,19 +537,32 @@
   let exBase = null, exTimer = null, exLock = null, exSeq = 0;
   function exShow(L) {
     exLock = L;
-    $('exCopy').disabled = $('exQrBtn').disabled = !L; $('exQr').hidden = true; $('exQr').innerHTML = '';
-    $('exAddr').textContent = L ? L.addr : 'Checking this lock on the blockchain…';
-    $('exCoin').textContent = L ? L.sym : depLock.sym;
-    $('exContract').textContent = L ? '\u2026' + L.token.slice(-4) + ' (full: ' + L.token + ')' : '';
+    $('exAgree').checked = false;
+    $('exAgree').disabled = !L;
+    $('exCopy').disabled = $('exQrBtn').disabled = true; $('exQr').hidden = true; $('exQr').innerHTML = '';
+    $('exAddr').textContent = L ? 'Confirm the network and token to reveal the address.' : 'Checking this lock on the blockchain…';
+    $('exCoin').textContent = coinName(L ? L.sym : depLock.sym);
+    $('exContract').textContent = L ? L.token : '';
     $('exOpens').textContent = L ? opensText(L) : '';
   }
+  $('exAgree').onchange = () => {
+    const ok = $('exAgree').checked && exLock && exLock.beneficiary === account;
+    $('exAddr').textContent = ok ? exLock.addr : 'Confirm the network and token to reveal the address.';
+    $('exCopy').disabled = $('exQrBtn').disabled = !ok;
+    $('exQr').hidden = true;
+  };
   async function exVerify() {
     const seq = ++exSeq, want = depLock && depLock.addr; exShow(null);
     try {
-      if (!account) throw new TV.Refused('Connect your wallet first.');
+      if (!SELF.ok || !account) throw new TV.Refused('Check the app and wallet first.');
       const L = await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, want, { beneficiary: account });
       if (seq !== exSeq || !depLock || depLock.addr !== want) return;
-      exShow(L);
+      if (L.beneficiary !== account || L.sym !== depLock.sym) throw new TV.Refused('Wallet or token changed.');
+      await TV.verifyToken(ethers, { providers, need: 3, chainId: CHAIN_ID, tokens: TOKENS }, L.sym);
+      const [balance, block] = await Promise.all([new ethers.Contract(L.token, ERC20, main).balanceOf(L.addr), main.getBlock('latest')]);
+      if (block.timestamp >= L.releaseTime || (L.kind === 'goal' && balance >= L.goal)) throw new TV.Refused('Lock already open. Create a new lock.');
+      if (seq !== exSeq || account !== L.beneficiary) return;
+      exBase = balance; exShow(L);
     } catch (e) {
       if (seq !== exSeq) return;
       $('exAddr').textContent = 'Could not double-check this lock, so its address is hidden. Try again in a minute.' + ' ' + nice(e);
@@ -485,7 +573,12 @@
     if (!depLock || $('depSheet').hidden) return exStop();
     try {
       if (!exLock) return; // nothing to watch until the lock has passed its fresh check
-      const b = await new ethers.Contract(exLock.token, ERC20, main).balanceOf(exLock.addr);
+      const current = exLock;
+      const b = await new ethers.Contract(current.token, ERC20, main).balanceOf(current.addr);
+      if (current !== exLock) return;
+      if (Date.now() / 1000 >= current.releaseTime || (current.kind === 'goal' && b >= current.goal)) {
+        exStop(); exShow(null); $('exAddr').textContent = 'Lock open. Do not send more.'; refresh(); return;
+      }
       if (exBase === null) exBase = b;
       else if (b > exBase) { $('exWatch').className = 'exwatch got'; $('exWatch').textContent = 'Arrived: +' + num(fmt(b - exBase), 6) + ' ' + exLock.sym + '. It is locked now.'; history = null; }
     } catch {}
@@ -493,16 +586,17 @@
   function depTab(ex) {
     $('depTabWallet').setAttribute('aria-selected', String(!ex)); $('depTabEx').setAttribute('aria-selected', String(ex));
     $('depWallet').hidden = ex; $('depEx').hidden = !ex;
-    if (ex && !exLock) exVerify();
-    if (ex && !exTimer) { exPoll(); exTimer = setInterval(exPoll, 8000); } else if (!ex) exStop();
+    if (ex) exVerify();
+    if (ex && !exTimer) { exPoll(); exTimer = setInterval(exPoll, 8000); }
+    if (!ex) { ++exSeq; exLock = null; exStop(); }
     if (!ex) $('depAmount').focus();
   }
   $('depTabWallet').addEventListener('click', () => depTab(false));
   $('depTabEx').addEventListener('click', () => depTab(true));
   $('exCopy').addEventListener('click', async () => { if (!exLock) return; try { await navigator.clipboard.writeText(exLock.addr); toast('Lock address copied. Pick ' + depLock.sym + ' on the Arbitrum One network.', 8000); } catch { toast('Select the address and copy it.'); } });
   $('exQrBtn').addEventListener('click', () => { if (!exLock) return; try { const q = qrcode(0, 'M'); q.addData(exLock.addr); q.make(); $('exQr').innerHTML = q.createImgTag(4, 8); $('exQr').hidden = false; } catch { toast('QR code not available. Use Copy address.'); } });
-  const closeDep = () => { $('depSheet').hidden = true; exStop(); if ($('exWatch').classList.contains('got')) refresh(); };
-  $('exClose').addEventListener('click', () => { $('depSheet').hidden = true; exStop(); refresh(); });
+  const closeDep = () => { const arrived = $('exWatch').classList.contains('got'); ++exSeq; exLock = null; $('depSheet').hidden = true; exStop(); if (arrived) refresh(); };
+  $('exClose').addEventListener('click', () => { ++exSeq; exLock = null; $('depSheet').hidden = true; exStop(); refresh(); });
   $('depClose').addEventListener('click', closeDep);
   $('depMax').addEventListener('click', () => { if (depLock && WALLET[depLock.sym] !== undefined) $('depAmount').value = ethers.formatUnits(WALLET[depLock.sym], TOKENS[depLock.sym].decimals); });
   $('depGo').addEventListener('click', () => {
@@ -512,9 +606,7 @@
     $('depSheet').hidden = true; // close this sheet first so the confirm screen is visible on top
     run($('depGo'), async () => {
       await ensureArbitrum();
-      await checkPending(l.addr);
-      const after = await guard.deposit({ lock: l.addr, amount: amt });
-      store.set(pendKey(l.addr), '');
+      const after = await depositOnce(l.addr, amt);
       toast(after.kind === 'goal' && after.balance >= after.goal ? 'Goal reached! You can withdraw it now.' : 'Added ' + raw + ' ' + l.sym + '. Nice work!');
       history = null;
     });
@@ -588,9 +680,12 @@
       const startBlock = await main.getBlockNumber().catch(() => 0);
       step(1, 'doing');
       const L = await guard.create({ kind: g ? 'goal' : 'date', sym, releaseTime: ts, goal, firstDeposit: g && amt > 0n ? amt : undefined, onStep: (s) => { if (s === 'verify') { step(1, 'done'); step(2, 'doing'); waiting(false); } } });
-      addLock(account, { addr: L.addr, created: Math.floor(Date.now() / 1000), block: startBlock, name }); store.set('ms.' + L.addr.toLowerCase(), '0');
+      addLock(L.beneficiary, { addr: L.addr, created: Math.floor(Date.now() / 1000), block: startBlock, name }); store.set('ms.' + L.addr.toLowerCase(), '0');
       verified.set(L.addr, L); step(2, 'done');
-      if (amt > 0n) { step(3, 'doing'); await guard.deposit({ lock: L.addr, amount: amt }); store.set(pendKey(L.addr), ''); }
+      if (account !== L.beneficiary) throw new TV.Refused('Wallet changed. No deposit started.');
+      $('backupPrompt').hidden = false;
+      if (!NATIVE) { try { await exportBackup(account); } catch { toast('Save a backup from Settings.'); } }
+      if (amt > 0n) { step(3, 'doing'); await depositOnce(L.addr, amt); }
       step(3, 'done');
       toast(g ? 'Your savings goal is ready!' : 'Locked until ' + dateStr(ts) + '.', 8000);
       $('lkAmount').value = ''; $('lkAgree').checked = false; $('lkName').value = '';
@@ -598,56 +693,177 @@
     });
   });
 
-  // ------------------------------------------------------------------ find my locks (deposit history from this wallet)
+  // ------------------------------------------------------------------ lock recovery
   async function getLogsRetry(q) { // try each server in turn; a missing answer must not look like "no deposits"
     let last;
     for (const pv of providers) { try { return await pv.send('eth_getLogs', [q]); } catch (e) { last = e; } }
     throw last;
   }
-  async function transferLogs(from, toList, windows, progress, onlyToken) {
-    const head = await main.getBlockNumber(); const WIN = 9_900_000; const out = [];
-    const topic0 = ethers.id('Transfer(address,address,uint256)'), fromT = from ? ethers.zeroPadValue(from, 32) : null;
-    const toT = toList ? toList.map((a) => ethers.zeroPadValue(a, 32)) : null;
-    for (let w = 0; w < windows; w++) {
-      const to = head - w * WIN, fromB = Math.max(0, to - WIN + 1); if (to <= 0) break;
-      for (const t of Object.values(TOKENS)) {
-        if (onlyToken && t.address.toLowerCase() !== onlyToken.toLowerCase()) continue;
-        const q = { address: t.address, topics: toT ? [topic0, fromT, toT] : [topic0, fromT], fromBlock: ethers.toQuantity(fromB), toBlock: ethers.toQuantity(to) };
-        const logs = onlyToken ? await getLogsRetry(q) : await main.send('eth_getLogs', [q]).catch(() => []);
-        out.push(...logs);
-      }
-      if (progress) $('findBtn').querySelector('.lbl').textContent = 'Searching ' + Math.round((w + 1) / windows * 100) + '%…';
+  // Recovery reads are hints only. Verify the actual code and beneficiary before saving.
+  async function readRpc(method, params) {
+    for (const p of providers) {
+      try {
+        const result = await p.send(method, params);
+        if (result != null) return result;
+      } catch {}
     }
-    return out;
+    throw new Error('Arbitrum history is unavailable.');
+  }
+
+  function deploymentAddress(tx, who) {
+    if (tx.from?.toLowerCase() !== who.toLowerCase() ||
+        tx.to?.toLowerCase() !== TV.DEPLOYER.toLowerCase()) return;
+    const data = tx.input || tx.data;
+    if (!ethers.isHexString(data) || data.length < 68) return;
+    const init = '0x' + data.slice(66);
+    if (!Object.values(TV.CONTRACTS).some(c => init.toLowerCase().startsWith(c.creation.toLowerCase()))) return;
+    return ethers.getCreate2Address(TV.DEPLOYER, data.slice(0, 66), ethers.keccak256(init));
+  }
+
+  // Locate recent outgoing transactions by the blocks where the wallet nonce changed.
+  // A bounded scan avoids an unbounded history download for heavily used wallets.
+  async function findDeployments(who, candidates, progress) {
+    const head = Number(await readRpc('eth_blockNumber', []));
+    const counts = new Map();
+    async function count(block) {
+      if (!counts.has(block)) {
+        const n = Number(await readRpc('eth_getTransactionCount', [who, ethers.toQuantity(block)]));
+        if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid transaction count.');
+        counts.set(block, n);
+      }
+      return counts.get(block);
+    }
+    let high = head, remaining = await count(head);
+    const total = remaining;
+    while (remaining && total - remaining < 12) {
+      if (who !== viewer()) throw new Error('Wallet changed.');
+      progress(total - remaining);
+      let low = 0;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (await count(mid) >= remaining) high = mid;
+        else low = mid + 1;
+      }
+      const block = await readRpc('eth_getBlockByNumber', [ethers.toQuantity(high), true]);
+      let earliest = remaining;
+      for (const tx of block.transactions) {
+        if (tx.from?.toLowerCase() !== who.toLowerCase()) continue;
+        earliest = Math.min(earliest, Number(tx.nonce));
+        const addr = deploymentAddress(tx, who);
+        if (addr) candidates.add(addr);
+      }
+      if (!Number.isSafeInteger(earliest) || earliest < 0 || earliest >= remaining) throw new Error('Incomplete history.');
+      remaining = earliest;
+      high--;
+    }
+    return remaining === 0;
+  }
+
+  async function restoreAddresses(who, addresses, names = new Map()) {
+    let added = 0, skipped = 0;
+    for (const addr of addresses) {
+      if (viewer() !== who) throw new Error('Wallet changed. Search again.');
+      try {
+        const L = await TV.verifyLock(ethers, verifyCfg, addr, { beneficiary: who });
+        if (viewer() !== who) throw new Error('Wallet changed.');
+        verified.set(L.addr, L);
+        const name = names.get(L.addr);
+        addLock(who, name && !getList(who).some(e => e.addr === L.addr) ? { addr: L.addr, name } : { addr: L.addr });
+        const hidden = store.json(hiddenKey(who), []);
+        if (hidden.includes(L.addr.toLowerCase())) store.setJson(hiddenKey(who), hidden.filter(a => a !== L.addr.toLowerCase()));
+        added++;
+      } catch { skipped++; }
+    }
+    return { added, skipped };
+  }
+
+  function recoveryNote(text) {
+    $('recoveryNote').textContent = text;
+    $('recoveryNote').hidden = false;
   }
   $('findBtn').addEventListener('click', async () => {
-    const who = viewer(); if (!who) return toast('Connect your wallet first.');
+    const who = viewer(); if (!who) return;
+    const deadline = Date.now() + 90000;
+    recoveryNote('Searching for recent lock creations and deposits. You can still use the app.');
     const b = $('findBtn'); b.disabled = true;
+    const candidates = new Set(store.json(backupKey(who), []));
+    const known = new Set(getList(who).map(e => e.addr.toLowerCase()));
+    let partial = false;
     try {
-      const logs = await transferLogs(who, null, 28, true);
-      const cands = [...new Set(logs.map((l) => ethers.getAddress('0x' + l.topics[2].slice(26))))];
-      let found = 0;
-      for (const a of cands) {
-        if (isHidden(who, a) || getList(who).some((e) => e.addr.toLowerCase() === a.toLowerCase())) continue;
-        const code = await main.getCode(a).catch(() => '0x');
-        if (code.length !== 2 + TV.CONTRACTS.goal.runtimeLength * 2 && code.length !== 2 + TV.CONTRACTS.date.runtimeLength * 2) continue;
-        try { await verifyCached(a, who); addLock(who, { addr: a }); found++; } catch {}
+      const search = findDeployments(who, candidates, n => {
+        if (Date.now() > deadline) throw new Error('Search timed out.');
+        b.querySelector('.lbl').textContent = 'Checking recent transactions · ' + n;
+      }).then(complete => { if (!complete) partial = true; }).catch(() => { partial = true; });
+      try {
+        const head = await main.getBlockNumber();
+        const topics = [ethers.id('Transfer(address,address,uint256)'), ethers.zeroPadValue(who, 32)];
+        for (const { address } of Object.values(TOKENS)) {
+          for (let to = head; to >= 0 && to > head - 28 * 9900000; to -= 9900000) {
+            if (viewer() !== who || Date.now() > deadline) { partial = true; break; }
+            const logs = await getLogsRetry({ address, topics, fromBlock: ethers.toQuantity(Math.max(0, to - 9899999)), toBlock: ethers.toQuantity(to) });
+            for (const log of logs) candidates.add(ethers.getAddress('0x' + log.topics[2].slice(-40)));
+          }
+        }
+      } catch { partial = true; }
+      await search;
+      if (viewer() !== who) return;
+      b.querySelector('.lbl').textContent = 'Verifying locks…';
+      const possible = [];
+      for (const a of candidates) {
+        if (Date.now() > deadline + 30000 || viewer() !== who) { partial = true; break; }
+        if (known.has(a.toLowerCase()) || isHidden(who, a)) continue;
+        try {
+          const code = await readRpc('eth_getCode', [a, 'latest']);
+          if (Object.values(TV.CONTRACTS).some(c => code.length === 2 + c.runtimeLength * 2)) possible.push(a);
+        } catch { partial = true; }
       }
-      toast(found ? 'Found ' + found + ' lock' + (found > 1 ? 's' : '') + '.' : 'No other locks found. Locks you never added money to can only be added by address in Settings.', 8000);
+      const { added, skipped } = await restoreAddresses(who, possible);
+      recoveryNote('Recovered ' + added + ' locks. ' + (partial || skipped ? 'Search was incomplete. ' : '') +
+        'Older locks and smart wallets can be missed. In Settings, restore a backup or enter a lock address or creation transaction hash.');
       refresh();
-    } catch (e) { toast('Search failed: ' + nice(e)); } finally { b.disabled = false; b.querySelector('.lbl').textContent = 'Find my locks'; }
+    } catch (e) { recoveryNote('Search incomplete. ' + nice(e)); }
+    finally { b.disabled = false; b.querySelector('.lbl').textContent = 'Find my locks'; }
   });
+
   $('addLockBtn').addEventListener('click', async () => {
-    const who = viewer(), v = $('addLock').value.trim();
+    const who = viewer(), value = $('addLock').value.trim();
     if (!who) return toast('Connect or track a wallet first.');
-    try { const L = await TV.verifyLock(ethers, verifyCfg, v, { beneficiary: who }); verified.set(L.addr, L); addLock(who, { addr: L.addr }); $('addLock').value = ''; toast('Checked: it is a genuine lock for your wallet. Added.'); refresh(); }
-    catch (e) { toast(nice(e), 8000); }
+    try {
+      const addr = ethers.isHexString(value, 32)
+        ? deploymentAddress(await readRpc('eth_getTransactionByHash', [value]), who) : value;
+      if (!addr || !ethers.isAddress(addr)) throw new Error('Enter a lock address or its creation transaction hash.');
+      const { added } = await restoreAddresses(who, [addr]);
+      if (!added) throw new Error('Could not verify this lock for your wallet. Check the address and connection.');
+      $('addLock').value = ''; toast('Verified and restored.'); refresh();
+    } catch (e) { toast(nice(e), 8000); }
   });
+
+  $('restoreBtn').addEventListener('click', async () => {
+    const who = viewer();
+    if (!who) return toast('Connect or track a wallet first.');
+    const b = $('restoreBtn'); b.disabled = true;
+    try {
+      const file = $('backupFile').files[0];
+      if (file && file.size > 2000000) throw new Error('Backup exceeds 2 MB.');
+      const data = JSON.parse(file ? await file.text() : $('backupText').value);
+      if (data.app !== 'TimeVault' || data.network !== 'Arbitrum One' || ethers.getAddress(data.wallet) !== ethers.getAddress(who) ||
+          !Array.isArray(data.locks) || !data.locks.length || data.locks.some(l => !ethers.isAddress(l?.address)))
+        throw new Error('Use a TimeVault backup for this wallet on Arbitrum One.');
+      const names = new Map(data.locks.map(l => [ethers.getAddress(l.address), typeof l.name === 'string' ? l.name.slice(0, 40) : '']));
+      const { added, skipped } = await restoreAddresses(who, names.keys(), names);
+      toast('Verified ' + added + ' locks. ' + skipped + ' could not be verified.', 9000);
+      if (!skipped) { $('backupFile').value = ''; $('backupText').value = ''; }
+      refresh();
+    } catch (e) { toast(e instanceof SyntaxError ? 'Choose or paste a valid JSON backup.' : nice(e), 8000); }
+    finally { b.disabled = false; }
+  });
+
   $('unhideBtn').addEventListener('click', () => { const w = viewer(); if (!w) return toast('Connect your wallet first.'); const n = store.json(hiddenKey(w), []).length; store.set(hiddenKey(w), ''); toast(n ? 'Showing ' + n + ' hidden lock' + (n > 1 ? 's' : '') + ' again.' : 'No hidden locks.'); refresh(); });
+  $('backupNow').onclick = () => $('exportBtn').click();
+  $('backupDismiss').onclick = () => { $('backupPrompt').hidden = true; };
   $('exportBtn').addEventListener('click', () => {
     const who = viewer(); if (!who) return toast('Connect or track a wallet first.');
-    const data = { app: 'TimeVault', wallet: who, network: 'Arbitrum One', exported: new Date().toISOString(), locks: LOCKS.map((l) => ({ address: l.addr, type: l.kind, coin: l.sym, goal: l.kind === 'goal' ? ethers.formatUnits(l.goal, TOKENS[l.sym].decimals) : null, unlock: new Date(l.releaseTime * 1000).toISOString(), name: l.name })) };
-    download('timevault-backup.json', JSON.stringify(data, null, 2), 'application/json');
+    exportBackup(who);
   });
 
   $('quickAdd').addEventListener('click', () => { // add money: straight to the lock if there is only one you can add to
@@ -659,11 +875,11 @@
   });
   async function download(name, text, type) {
     if (NATIVE) { // the Android app cannot save files from a web page, so copy instead
-      try { await navigator.clipboard.writeText(text); toast('Copied to your clipboard. Paste it into a note or email to keep it.', 8000); }
+      try { await navigator.clipboard.writeText(text); toast('Copied to your clipboard. Save it somewhere private outside the app.', 8000); }
       catch { toast('Could not copy. Use the website version to download this file.'); }
       return;
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
   // Deposit history for the current wallet
   const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');

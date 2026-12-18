@@ -352,6 +352,8 @@ button.chip { cursor: pointer; }
 .bdg:not(.got) b { color: var(--muted); }
 .fx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+textarea, input[type="file"] { width:100%; max-width:100%; min-width:0; background:var(--raised); color:var(--ink); padding:10px; border-radius:10px; }
+#cfText, #exContract, #recoveryNote { overflow-wrap:anywhere; }
 #confirm { z-index: 26; } /* the confirm screen always sits above any other sheet */
 </style>
 </head>
@@ -373,7 +375,7 @@ button.chip { cursor: pointer; }
   <section id="tab-home">
     <div id="welcome" class="card welcome">
       <h2 class="welcome-title">Save for a goal or a date.</h2>
-      <p class="muted">Lock USDC or USDT until you reach a savings goal or a date you choose. Once unlocked, you can withdraw to your own wallet.</p>
+      <p class="muted">Lock USDC or USDT0 until you reach a savings goal or a date you choose. Once unlocked, you can withdraw to your own wallet.</p>
       <ol class="how">
         <li><b>Connect your wallet</b><span>Any wallet app that supports WalletConnect.</span></li>
         <li><b>Set a goal</b><span>For example $1,000, plus a backup date in case you never get there.</span></li>
@@ -384,7 +386,7 @@ button.chip { cursor: pointer; }
         <summary>What do I need?</summary>
         <ul>
           <li><b>A crypto wallet app</b> such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.</li>
-          <li><b>USDC or USDT on the Arbitrum network.</b> Most exchanges let you withdraw straight to Arbitrum.</li>
+          <li><b>USDC or USDT0 on Arbitrum One.</b> Most exchanges let you withdraw straight to Arbitrum.</li>
           <li><b>About $1 of ETH on Arbitrum</b> to pay the small network fees (a few cents each time).</li>
         </ul>
       </details>
@@ -392,7 +394,7 @@ button.chip { cursor: pointer; }
         <summary>How do I get USDC on Arbitrum?</summary>
         <ol class="guide">
           <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
+          <li><b>Choose USDC or USDT0 on Arbitrum One.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
           <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
           <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
           <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
@@ -416,6 +418,12 @@ button.chip { cursor: pointer; }
       <p class="notice" id="gasHint" hidden>Your wallet needs a little ETH on the Arbitrum network (about $1) to pay transaction fees.</p>
       <button class="group mrow level" id="levelRow" hidden></button>
       <div class="ledger" id="locks"></div>
+      <div id="backupPrompt" class="card" hidden>
+        <b>Keep a copy of your lock addresses</b>
+        <p class="small">Save a backup outside this app. Phone storage can be cleared. Your wallet recovery phrase is never included.</p>
+        <div class="row"><button class="btn small" id="backupNow">Save backup</button><button class="btn small ghost" id="backupDismiss">Dismiss</button></div>
+      </div>
+      <p class="small muted" id="recoveryNote" role="status" hidden></p>
       <button class="link-btn" id="findBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span class="lbl">Find my locks</span></button>
     </div>
   </section>
@@ -441,8 +449,8 @@ button.chip { cursor: pointer; }
         <div class="presets"><button type="button" class="btn ghost small" data-months="3">3 months</button><button type="button" class="btn ghost small" data-months="6">6 months</button><button type="button" class="btn ghost small" data-months="12">1 year</button><button type="button" class="btn ghost small" data-months="24">2 years</button></div>
         <span class="small muted" id="dateHint">If you haven't reached the goal by this date, the lock opens anyway, so your money is never stuck forever.</span>
       </label>
-      <label for="lkToken">Which coin<select id="lkToken"><option value="USDC">USDC</option><option value="USDT">USDT</option></select>
-        <span class="small muted">Both are worth $1 each. Pick the one you have.</span>
+      <label for="lkToken">Which coin<select id="lkToken"><option value="USDC">USDC</option><option value="USDT">USDT0 (USDT)</option></select>
+        <span class="small muted">Both target $1. Their value can change. Pick the one you have.</span>
       </label>
       <label for="lkAmount"><span id="amountLabel">Add money now (optional)</span>
         <div class="inline"><input id="lkAmount" inputmode="decimal" placeholder="0.00" autocomplete="off"><button class="btn ghost small" id="lkMax" type="button">All</button></div>
@@ -505,7 +513,7 @@ button.chip { cursor: pointer; }
     <div class="group">
       <a class="mrow" href="https://github.com/relive202/timevault" target="_blank" rel="noopener noreferrer"><span class="mico" style="--g1:#3A3A40;--g2:#55555C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></span><span class="mmid"><b>Source code</b><span>Open on GitHub</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a>
     </div>
-    <p class="ver">TimeVault for USDC and USDT on Arbitrum One</p>
+    <p class="ver">TimeVault for USDC and USDT0 on Arbitrum One</p>
   </section>
 
   <!-- SETTINGS -->
@@ -528,7 +536,7 @@ button.chip { cursor: pointer; }
         <summary>How do I get USDC on Arbitrum?</summary>
         <ol class="guide">
           <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
+          <li><b>Choose USDC or USDT0 on Arbitrum One.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
           <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
           <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
           <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
@@ -537,10 +545,17 @@ button.chip { cursor: pointer; }
     </div>
     <div class="card">
       <h2>Your locks</h2>
-      <p class="small muted">Your money is kept on the blockchain, not in this app. If you lose your phone, install TimeVault again, connect the same wallet and tap <b>Find my locks</b> on the Savings screen.</p>
-      <label for="addLock">Add a lock by its address<div class="inline"><input id="addLock" class="mono" placeholder="0x…" autocomplete="off"><button class="btn ghost small" id="addLockBtn">Check &amp; add</button></div></label>
+      <p class="small muted">Find my locks checks recent wallet transactions and token transfers on Arbitrum One. For older or exchange-funded locks, keep your own copy of the address list. Backups reveal wallet activity. Keep them private.</p>
+      <label for="addLock">Lock address or creation transaction hash<div class="inline"><input id="addLock" class="mono" placeholder="0x…" autocomplete="off"><button class="btn ghost small" id="addLockBtn">Check &amp; add</button></div></label>
       <div class="row"><button class="btn ghost small" id="exportBtn">Save a backup list</button><button class="btn ghost small" id="unhideBtn">Show hidden locks</button></div>
     </div>
+    <details class="card advanced">
+      <summary><h2>Restore a backup</h2></summary>
+      <p class="small muted">Select a TimeVault JSON file or paste a copied backup. Never enter a recovery phrase. Each lock is verified before being added.</p>
+      <label>Backup file<input type="file" accept=".json,application/json" id="backupFile"></label>
+      <label>Or paste JSON<textarea id="backupText" rows="3" maxlength="2000000" autocomplete="off" spellcheck="false"></textarea></label>
+      <button class="btn" id="restoreBtn">Verify and restore</button>
+    </details>
     <details class="card advanced">
       <summary><h2>Advanced</h2></summary>
       <label for="watchAddr">View someone's savings (read-only)<div class="inline"><input id="watchAddr" class="mono" placeholder="Wallet address 0x…" autocomplete="off"><button class="btn ghost small" id="watchSave">View</button></div></label>
@@ -553,7 +568,7 @@ button.chip { cursor: pointer; }
   <!-- SAFETY -->
   <section id="tab-safety" hidden>
     <h1 class="page-title">Safety</h1>
-    <div class="status ok" id="safeOk"><span class="big-check">✓</span><div><b>All safety checks passed</b><span>This copy of the app matches the tested code.</span></div></div>
+    <div class="status ok" id="safeOk"><span class="big-check">✓</span><div><b>Contract fingerprints match</b><span>These checks cover the bundled lock code. Always verify the wallet request.</span></div></div>
     <div class="notice bad" id="selfBanner" hidden>Safety check failed. This copy of the app doesn't match the tested code. Don't use it to move money.</div>
     <div class="card">
       <h2>How your money is protected</h2>
@@ -639,13 +654,16 @@ button.chip { cursor: pointer; }
       <ol class="exsteps">
         <li>On the exchange, choose <b>Withdraw</b> and pick the coin <b id="exCoin">USDC</b>.</li>
         <li>Pick the network <b>Arbitrum One</b>. Not Ethereum, not Arbitrum Nova, not any other.</li>
+        <li>Compare the full token contract with <b class="mono" id="exContract"></b>. If you cannot confirm it, stop. USDC.e and bridged USDC are unsupported.
+          <label class="check"><input type="checkbox" id="exAgree" disabled><span>I checked Arbitrum One and the exact token contract.</span></label>
+        </li>
         <li>Paste this lock's address:
           <div class="addr" id="exAddr"></div>
           <p class="small" id="exOpens"></p>
           <div class="row"><button class="btn small" id="exCopy">Copy address</button><button class="btn ghost small" id="exQrBtn">Show QR code</button></div>
           <div id="exQr" hidden></div>
         </li>
-        <li>Check the coin is right. If the exchange shows the coin's contract, it must end in <b id="exContract"></b>. If it says <b>USDC.e</b> or <b>Bridged USDC</b>, stop: that coin would be stuck forever.</li>
+
         <li><b>Send a small test first</b>, like $5, and wait for it to show up here.</li>
       </ol>
       <p class="small caution">Only copy the address from this screen. Never copy it from your wallet's or exchange's history: scammers send tiny amounts from look-alike addresses so a fake one shows up there.</p>

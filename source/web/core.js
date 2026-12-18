@@ -131,6 +131,18 @@ const TV = (() => {
   //        chainId, getSigner: async () => ethers Signer, getAccount: () => address, maxBaseFee (wei),
   //        onAsk(summary) -> Promise<bool> user confirmation shown BEFORE the wallet is asked,
   //        onSent(hash, summary) optional, called as soon as the wallet hands back a transaction hash }
+  async function verifyToken(ethers, cfg, sym) {
+    const token = cfg.tokens[sym];
+    if (!token) refuse('Unsupported coin.');
+    const result = await quorum(cfg.providers, async p => {
+      const chain = Number(await p.send('eth_chainId', []));
+      const coin = new ethers.Contract(token.address, ['function decimals() view returns (uint8)'], p);
+      return { chain, decimals: Number(await coin.decimals()) };
+    }, cfg.need, 'the token and network');
+    if (result.chain !== cfg.chainId || result.decimals !== token.decimals)
+      refuse('Unexpected network or token decimals. Nothing was sent.');
+  }
+
   function makeGuard(ethers, cfg) {
     const main = cfg.providers[0];
     const now = async () => Number((await main.getBlock('latest')).timestamp);
@@ -201,6 +213,7 @@ const TV = (() => {
       }
       const deployerCode = lc(await quorum(cfg.providers, (p) => p.getCode(DEPLOYER), cfg.need, 'the deployer'));
       if (ethers.keccak256(deployerCode) !== DEPLOYER_CODEHASH) refuse('The standard deployer on this network looks wrong. Nothing was sent.');
+      await verifyToken(ethers, cfg, sym);
       const params = { token: t.address, beneficiary: account, releaseTime, goal: goal ?? 0n };
       const init = initcode(ethers, kind, params);
       const salt = ethers.hexlify(ethers.randomBytes(32));
@@ -209,7 +222,7 @@ const TV = (() => {
       const data = salt + init.slice(2);
       onStep && onStep('create');
       await sendTx(signer, account, { to: DEPLOYER, data }, [DEPLOYER], {
-        action: 'create', to: DEPLOYER, toLabel: 'Arbitrum standard contract deployer',
+        action: 'create', lock: { kind, sym, goal, releaseTime }, to: DEPLOYER, toLabel: 'Arbitrum standard contract deployer',
         text: 'Create your ' + (kind === 'goal' ? 'goal' : 'fixed-date') + ' lock. No coins move in this step.',
         failNote: 'No coins were moved.',
       });
@@ -226,11 +239,13 @@ const TV = (() => {
       onStep && onStep('verify');
       const L = await verifyLock(ethers, cfg, lock, { beneficiary: account });
       if ((await now()) >= L.releaseTime) refuse('This lock\'s date has passed, so it no longer holds money back. Start a new lock instead. Nothing was sent.');
+      await verifyToken(ethers, cfg, L.sym);
       const tok = cfg.tokens[L.sym];
       const erc = new ethers.Contract(tok.address, ERC20_ABI, main);
       const bal = await erc.balanceOf(account);
       if (amount > bal) refuse('That is more ' + L.sym + ' than your wallet has.');
       const before = await erc.balanceOf(L.addr);
+      if (L.kind === 'goal' && before >= L.goal) refuse('Goal already reached. Create a new lock before depositing more.');
       const data = SEL_TRANSFER + ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [L.addr, amount]).slice(2);
       onStep && onStep('send');
       await sendTx(signer, account, { to: tok.address, data }, [tok.address], {
@@ -266,6 +281,6 @@ const TV = (() => {
 
   return Object.freeze({
     DEPLOYER, DEPLOYER_CODEHASH, DEPLOYER_RUNTIME, CONTRACTS, LOCK_ABI, ERC20_ABI,
-    MIN_LOCK_SECONDS, MAX_LOCK_SECONDS, selfCheck, expectedRuntime, initcode, verifyLock, makeGuard, Refused,
+    MIN_LOCK_SECONDS, MAX_LOCK_SECONDS, selfCheck, expectedRuntime, initcode, verifyLock, verifyToken, makeGuard, Refused,
   });
 })();

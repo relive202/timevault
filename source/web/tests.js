@@ -212,6 +212,7 @@ async function runTimeVaultTests(ethers, Ganache, MOCK_BYTECODE, FAKE_BYTECODE, 
   await test('Guard', 'release below the goal is stopped before your wallet is even asked', async () => noSend(() => guard.release({ lock: GL.addr }), 'Dry run failed'));
   await test('Guard', 'reach the goal and release: everything comes back to you', async () => {
     await guard.deposit({ lock: GL.addr, amount: U(40) }); const b = await bal(usdc, me);
+    await noSend(() => guard.deposit({ lock: GL.addr, amount: U(1) }), 'Goal already reached');
     await guard.release({ lock: GL.addr }); eq((await bal(usdc, me)) - b, U(100), 'received'); eq(await bal(usdc, GL.addr), 0, 'not empty');
   });
   await test('Guard', 'create a fixed-date USDT lock', async () => { const n = await now(); const D = await guard.create({ kind: 'date', sym: 'USDT', releaseTime: n + 30 * DAY }); must(D.kind === 'date' && D.sym === 'USDT', 'bad lock'); });
@@ -231,6 +232,8 @@ async function runTimeVaultTests(ethers, Ganache, MOCK_BYTECODE, FAKE_BYTECODE, 
   });
   await test('Guard', 'REFUSES depositing more than your wallet has', async () => {
     const n = await now(); const M = await guard.create({ kind: 'goal', sym: 'USDC', releaseTime: n + 30 * DAY, goal: U(10) });
+    const wrongDecimals = TV.makeGuard(ethers, { ...baseCfg, tokens: { ...tokens, USDC: { ...tokens.USDC, decimals: 18 } } });
+    await noSend(() => wrongDecimals.deposit({ lock: M.addr, amount: U(1) }), 'token decimals');
     const mine = await bal(usdc, me);
     await noSend(() => guard.deposit({ lock: M.addr, amount: mine + 1n }), 'more USDC than your wallet has');
   });
