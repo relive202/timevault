@@ -27,52 +27,19 @@
     setJson(k, v) { this.set(k, JSON.stringify(v)); },
   };
 
-  // ------------------------------------------------------------------ language: English, or Arabic written right to left
-  // The screens are written in English; in Arabic every piece of text is looked up in TV_AR (i18n_ar.js) as it appears.
-  const LANG = (() => { const v = store.get('lang'); return v === 'ar' || v === 'en' ? v : (/^ar/i.test(navigator.language || '') ? 'ar' : 'en'); })();
-  const AR = LANG === 'ar' && typeof TV_AR === 'object';
-  const NUMLOC = AR ? 'en-US' : undefined, DATELOC = AR ? 'ar-LY-u-nu-latn' : undefined;
-  const squash = (x) => x.replace(/\s+/g, ' ').trim();
-  function tr(text) { // Arabic for an English string, or null when there is none
-    if (!AR) return null;
-    const k = squash(text); if (!k) return null;
-    if (Object.prototype.hasOwnProperty.call(TV_AR.d, k)) return TV_AR.d[k];
-    for (const [re, out] of TV_AR.p) { const m = k.match(re); if (m) return out.replace(/\$(\d)/g, (_, i) => { const g = m[Number(i)] || ''; const t = tr(g); return t === null ? g : t; }); }
-    return null;
-  }
-  const T = (text) => { const t = tr(text); return t === null ? text : t; };
-  const INLINE = /^(B|STRONG|I|EM|A|BR|SPAN|CODE|SMALL)$/, SKIPTAG = /^(SCRIPT|STYLE|PRE|TEXTAREA|INPUT|SVG|svg)$/, LATIN = /[A-Za-z]/;
-  function trNode(n) {
-    if (!n) return;
-    if (n.nodeType === 3) {
-      const v = n.nodeValue; if (!LATIN.test(v) || (n.parentElement && n.parentElement.closest('.mono,.addr,.uri,.notr,script,style,pre'))) return;
-      const o = tr(v); if (o !== null && o !== squash(v)) n.nodeValue = v.match(/^\s*/)[0] + o + v.match(/\s*$/)[0]; // only real changes, so this never loops
-      return;
-    }
-    if (n.nodeType !== 1) return;
-    for (const a of ['placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v && LATIN.test(v)) { const o = tr(v); if (o !== null && o !== v) n.setAttribute(a, o); } }
-    if (SKIPTAG.test(n.tagName) || n.closest('.mono,.addr,.uri,.notr')) return;
-    if (n.children.length && LATIN.test(n.textContent) && [...n.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim()) && [...n.querySelectorAll('*')].every((c) => INLINE.test(c.tagName) && ![...c.attributes].some((x) => x.name.startsWith('data-')))) {
-      const o = tr(n.innerHTML); if (o !== null && o !== squash(n.innerHTML)) { n.innerHTML = o; return; } // a sentence with bold words or links is translated as one piece
-    }
-    for (const c of [...n.childNodes]) trNode(c);
-  }
-  if (AR) {
-    document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    trNode(document.body);
-    new MutationObserver((ms) => { for (const m of ms) trNode(m.target); })
-      .observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
-  document.documentElement.classList.remove('tr-wait');
-
-  const money = (n) => '$' + Number(n).toLocaleString(NUMLOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const num = (n, d = 2) => Number(n).toLocaleString(NUMLOC, { maximumFractionDigits: d });
-  const dateStr = (s) => new Date(Number(s) * 1000).toLocaleDateString(DATELOC, { year: 'numeric', month: 'short', day: 'numeric' });
-  const plural = (n, one, many) => (AR ? (n === 1 ? one.ar1 : n === 2 ? one.ar2 : n <= 10 ? n + ' ' + many.ar3 : n + ' ' + many.ar11) : n + ' ' + (n === 1 ? one.en : many.en));
-  const U_DAY = [{ en: 'day', ar1: 'يوم واحد', ar2: 'يومان' }, { en: 'days', ar3: 'أيام', ar11: 'يومًا' }];
-  const U_MON = [{ en: 'month', ar1: 'شهر واحد', ar2: 'شهران' }, { en: 'months', ar3: 'أشهر', ar11: 'شهرًا' }];
-  const untilStr = (ts) => { const d = (Number(ts) - Date.now() / 1000) / 86400; if (d <= 0) return AR ? 'الآن' : 'now'; if (d < 1) return AR ? 'اليوم' : 'today'; if (d < 61) return plural(Math.ceil(d), ...U_DAY); if (d < 730) return plural(Math.round(d / 30.44), ...U_MON); const y = Math.round(d / 36.5) / 10; return AR ? y + ' سنة' : y + ' years'; };
-  const dayStr = (d) => d.toLocaleDateString(DATELOC, { weekday: 'short', month: 'short', day: 'numeric' });
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const num = (n, d = 2) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d });
+  const dateStr = (s) => new Date(Number(s) * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const plural = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's');
+  const untilStr = (ts) => {
+    const days = (Number(ts) - Date.now() / 1000) / DAY;
+    if (days <= 0) return 'now';
+    if (days < 1) return 'today';
+    if (days < 61) return plural(Math.ceil(days), 'day');
+    if (days < 730) return plural(Math.round(days / 30.44), 'month');
+    return plural(Math.round(days / 36.5) / 10, 'year');
+  };
+  const dayStr = (d) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   // ------------------------------------------------------------------ startup self check (blocks money actions if it fails)
   // Running inside the Android app? (Capacitor injects window.Capacitor before this script runs.)
@@ -202,8 +169,8 @@
   // When a lock opens, from its verified settings: shown before money goes in, so a lock with the wrong date or goal is noticed.
   function opensText(L) {
     return L.kind === 'goal'
-      ? T('This lock opens when it holds ' + num(fmt(L.goal), 6) + ' ' + L.sym + ', or on ' + dateStr(L.releaseTime) + ' if that comes first.')
-      : T('This lock opens on ' + dateStr(L.releaseTime) + '.');
+      ? ('This lock opens when it holds ' + num(fmt(L.goal), 6) + ' ' + L.sym + ', or on ' + dateStr(L.releaseTime) + ' if that comes first.')
+      : ('This lock opens on ' + dateStr(L.releaseTime) + '.');
   }
   // ---- waiting for the wallet: bring it to the front, offer a way out if the request never shows up
   let waitT = null, stopWait = null;
@@ -260,7 +227,7 @@
   async function refresh() {
     const who = viewer();
     renderSelf();
-    if (!who) { history = null; historyFor = ''; renderHistory(); LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
+    if (!who) { historyLoaded = false; history = null; historyFor = ''; renderHistory(); LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
     const seq = ++refreshSeq;
     if (shownFor !== who) { // first look at this wallet: show the last known numbers right away
       shownFor = who; loadedOnce = false; lastSig = '';
@@ -298,12 +265,13 @@
   }
 
   // ------------------------------------------------------------------ screens
-  const TABS = ['home', 'new', 'deposits', 'setup', 'safety', 'menu', 'lock'];
+  const TABS = ['home', 'new', 'deposits', 'setup', 'safety', 'menu', 'lock', 'badges'];
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
   let page = 'home', depth = 0;
   function show(t) {
     TABS.forEach((x) => { $('tab-' + x).hidden = x !== t; });
     page = t; document.body.dataset.page = t; window.scrollTo(0, 0); onScroll();
+    if (t === 'badges') renderBadges();
   }
   // every screen is a history step, so the phone's back gesture and the back arrow both go back one screen
   function go(t) {
@@ -325,7 +293,7 @@
     $('homeMain').classList.toggle('loading', !loadedOnce && !LOCKS.length);
     const available = LOCKS.filter(l => lockState(l).ready).reduce((sum, l) => sum + l.balance, 0n);
     $('available').hidden = !available;
-    $('available').textContent = T('Ready to withdraw') + ' · ' + money(fmt(available));
+    $('available').textContent = 'Ready to withdraw' + ' · ' + money(fmt(available));
     $('walletTotal').textContent = WALLET.USDC !== undefined ? money(fmt(WALLET.USDC) + fmt(WALLET.USDT)) : '—';
     $('walletLine').textContent = WALLET.USDC !== undefined
       ? num(fmt(WALLET.USDC)) + ' USDC · ' + num(fmt(WALLET.USDT)) + ' USDT · ' + Number(ethers.formatEther(WALLET.ETH)).toFixed(5) + ' ETH for fees'
@@ -360,7 +328,7 @@
       }
     }
   }
-  $('cheerOk').addEventListener('click', () => { $('cheer').hidden = true; checkMilestones(); });
+  $('cheerOk').addEventListener('click', () => { $('cheer').hidden = true; checkMilestones(); checkBadges(); });
 
   let countFrom = null, countRaf = 0;
   const moneyHTML = (v) => { const m = money(v), i = m.lastIndexOf('.'); return m.slice(0, i) + '<span class="cents">' + m.slice(i) + '</span>'; };
@@ -495,7 +463,7 @@
   function exShow(L) {
     exLock = L;
     $('exCopy').disabled = $('exQrBtn').disabled = !L; $('exQr').hidden = true; $('exQr').innerHTML = '';
-    $('exAddr').textContent = L ? L.addr : T('Checking this lock on the blockchain…');
+    $('exAddr').textContent = L ? L.addr : 'Checking this lock on the blockchain…';
     $('exCoin').textContent = L ? L.sym : depLock.sym;
     $('exContract').textContent = L ? '\u2026' + L.token.slice(-4) + ' (full: ' + L.token + ')' : '';
     $('exOpens').textContent = L ? opensText(L) : '';
@@ -509,7 +477,7 @@
       exShow(L);
     } catch (e) {
       if (seq !== exSeq) return;
-      $('exAddr').textContent = T('Could not double-check this lock, so its address is hidden. Try again in a minute.') + ' ' + nice(e);
+      $('exAddr').textContent = 'Could not double-check this lock, so its address is hidden. Try again in a minute.' + ' ' + nice(e);
     }
   }
   function exStop() { clearInterval(exTimer); exTimer = null; $('exWatch').className = 'exwatch'; $('exWatch').textContent = 'Waiting for money to arrive\u2026'; }
@@ -698,6 +666,7 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 
   // Deposit history for the current wallet
+  const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   let history = null, historyFor = '', historyFailed = false;
   // Deposits into each lock, cached per lock: after the first full look-back, only new blocks are fetched.
   const HWIN = 9_900_000, HWINDOWS = 13;
@@ -756,7 +725,17 @@
     history = buildHistory(who);
     renderHistory(); if (history.length !== before) renderLocks(); renderSavings();
   }
+  function streak() { // months in a row with at least one deposit; the current month only counts once you save in it
+    if (!history) return 0;
+    const months = new Set(history.filter((h) => h.time).map((h) => monthKey(new Date(h.time * 1000))));
+    const d = new Date(); d.setDate(1); let s = 0;
+    for (let i = 0; i < 240; i++) { if (months.has(monthKey(d))) s++; else if (i > 0) break; d.setMonth(d.getMonth() - 1); }
+    return s;
+  }
   function renderHistory() {
+    const months = streak();
+    $('streakNum').textContent = historyLoaded || history?.length ? String(months) : '—';
+    $('streakLabel').textContent = months === 1 ? 'month of saving' : 'months in a row';
     const box = $('history');
     if (!viewer()) { box.textContent = 'Connect your wallet to see your savings.'; return; }
     if (!history || (!history.length && !historyLoaded)) { box.innerHTML = '<p class="muted">' + (historyFailed ? 'Could not load your deposits right now. It will try again in a minute.' : 'Loading your deposits from the blockchain…') + '</p>'; return; }
@@ -773,7 +752,7 @@
     return s + Math.max(0, fmt(l.balance) - after);
   }, 0);
   const RANGES = { '1M': 30, '3M': 91, '1Y': 365, All: 0 };
-  const shortDate = (t) => new Date(t * 1000).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' });
+  const shortDate = (t) => new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   function drawChart(box, locks, range) {
     if (!box) return;
     if (!locks.length || !history) { box.hidden = !locks.length; if (locks.length) box.querySelector('.ch-plot').innerHTML = '<p class="ch-empty">Loading your history…</p>'; return; }
@@ -829,7 +808,7 @@
   function fxLine(usd) {
     const f = FX(); if (!f || !(f.rate > 0)) return '';
     const v = Math.floor(usd * f.rate);
-    return '≈ ' + v.toLocaleString(NUMLOC) + ' ' + f.code;
+    return '≈ ' + v.toLocaleString('en-US') + ' ' + f.code;
   }
   function renderFx() {
     const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), f = FX();
@@ -844,7 +823,79 @@
   });
   $('fxLine').addEventListener('click', () => go('setup'));
 
-  function renderSavings() { renderCharts(); monthLine(); renderFx(); }
+  // ------------------------------------------------------------------ levels and badges (just for fun: they never touch your money)
+  const LEVELS = [['New saver', 0, '#6E6E78', '#8E8E96'], ['Bronze', 100, '#B0703C', '#E0A26A'], ['Silver', 500, '#8C96A8', '#D6DCE6'], ['Gold', 1000, '#C9971C', '#FFD66B'],
+    ['Platinum', 2500, '#5FB3C4', '#C6F1F7'], ['Diamond', 5000, '#4F8BFF', '#B79BFF'], ['Legend', 10000, '#FF6FA8', '#FFB547']];
+  const levelOf = (usd) => { let i = 0; LEVELS.forEach((x, k) => { if (usd >= x[1]) i = k; }); return i; };
+  const BI = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
+  const B_ICONS = {
+    lock: BI('<rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'), plus: BI('<path d="M12 5v14M5 12h14"/>'),
+    target: BI('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>'), layers: BI('<path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/>'),
+    flame: BI('<path d="M12 21c4 0 6.5-2.6 6.5-6.2 0-3.6-2.6-5.6-4-8.8-1.5 2-2 3.4-2.3 5-1.2-1-1.7-2.3-1.9-3.6C8 9.4 5.5 11.7 5.5 14.8 5.5 18.4 8 21 12 21z"/>'),
+    clock: BI('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'), cal: BI('<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>'),
+    swap: BI('<path d="M4 10h13l-4-4M20 14H7l4 4"/>'), star: BI('<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/>'),
+    medal: BI('<circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3.5h4l2 4 2-4h4l-2.5 6.3"/>'),
+  };
+  const BADGES = [
+    ['first-lock', 'First lock', 'Make your first lock.', 'lock', '#7C5CFF', '#4F8BFF', (c) => c.locks >= 1],
+    ['first-dep', 'First deposit', 'Put money into a lock.', 'plus', '#1FC7B6', '#52E08F', (c) => c.deps >= 1],
+    ['big-dep', 'Big move', 'Lock $100 or more in one go.', 'star', '#FFB547', '#FF7A59', (c) => c.biggest >= 100],
+    ['three-locks', 'Three goals', 'Have 3 locks saving at once.', 'layers', '#4F8BFF', '#22C7E8', (c) => c.active >= 3],
+    ['streak-3', 'On a roll', 'Save 3 months in a row.', 'flame', '#FF7A59', '#FFB547', (c) => c.streak >= 3],
+    ['streak-6', 'Habit', 'Save 6 months in a row.', 'flame', '#FF6FA8', '#FF7A59', (c) => c.streak >= 6],
+    ['streak-12', 'Unstoppable', 'Save 12 months in a row.', 'flame', '#B467FF', '#FF6FCF', (c) => c.streak >= 12],
+    ['months-3', 'Steady', 'Lock money in 3 different months.', 'cal', '#1FC7B6', '#4F8BFF', (c) => c.months >= 3],
+    ['patient-90', 'Patient', 'Keep money locked for 90 days.', 'clock', '#5FB3C4', '#4F8BFF', (c) => c.oldestDays >= 90],
+    ['patient-365', 'One year strong', 'Keep money locked for a full year.', 'clock', '#B467FF', '#4F8BFF', (c) => c.oldestDays >= 365],
+    ['direct', 'Straight in', 'Send money to a lock straight from an exchange.', 'swap', '#22B573', '#45E0A6', (c) => c.external >= 1],
+    ['goal-hit', 'Goal reached', 'Reach a savings goal.', 'target', '#22B573', '#45E0A6', (c) => c.goalHit],
+  ];
+  function badgeCtx() {
+    const now = Date.now() / 1000, h = history || [];
+    const live = LOCKS.filter((l) => l.balance > 0n), liveAddr = new Set(live.map((l) => l.addr));
+    const oldest = h.filter((x) => liveAddr.has(x.to) && x.time).reduce((m, x) => Math.min(m, x.time), now);
+    return { locks: LOCKS.length, deps: h.length, biggest: h.reduce((m, x) => Math.max(m, fmt(x.amount)), 0), active: LOCKS.filter((l) => !isFinished(l)).length,
+      streak: streak(), months: new Set(h.filter((x) => x.time).map((x) => monthKey(new Date(x.time * 1000)))).size,
+      oldestDays: (now - oldest) / DAY, external: h.filter((x) => !x.fromMe).length, goalHit: LOCKS.some((l) => l.kind === 'goal' && l.balance > 0n && l.balance >= l.goal) };
+  }
+  const badgeKey = (w) => 'bdg.' + w.toLowerCase();
+  function earnedBadges() { // earned badges are remembered, so a badge stays yours after you withdraw
+    const w = viewer(); if (!w || !history) return new Set();
+    const c = badgeCtx(); const now = BADGES.filter((b) => b[6](c)).map((b) => b[0]);
+    const kept = account && w === account ? (store.json(badgeKey(w), null)?.ids || []) : [];
+    return new Set([...kept, ...now]);
+  }
+  function checkBadges() { // celebrate a new badge or level once, the first time you earn it
+    if (!account || viewer() !== account || !historyLoaded || !loadedOnce || !$('cheer').hidden) return;
+    const st = store.json(badgeKey(account), null); const ids = [...earnedBadges()];
+    const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total);
+    if (!st) { store.setJson(badgeKey(account), { ids, lv }); return; } // first look: no party for old progress
+    const fresh = ids.filter((i) => !st.ids.includes(i));
+    if (lv > (st.lv || 0)) { store.setJson(badgeKey(account), { ids: st.ids, lv }); return cheer(LEVELS[lv][2], LEVELS[lv][3], B_ICONS.medal, 'You are ' + (lv === 6 ? 'a Legend' : LEVELS[lv][0]) + '!', 'You have ' + money(total) + ' locked. ' + (LEVELS[lv + 1] ? money(LEVELS[lv + 1][1] - total) + ' to ' + LEVELS[lv + 1][0] + '.' : 'That is the top level.')); }
+    if (fresh.length) { const b = BADGES.find((x) => x[0] === fresh[0]); store.setJson(badgeKey(account), { ids: [...st.ids, fresh[0]], lv: Math.max(lv, st.lv || 0) }); return cheer(b[4], b[5], B_ICONS[b[3]], 'New badge: ' + b[1], b[2].replace(/\.$/, '') + ': done. See all your badges under Achievements.'); }
+  }
+  function cheer(c1, c2, icon, title, text) {
+    $('cheerPct').innerHTML = '<span class="badge-ico big" style="--g1:' + c1 + ';--g2:' + c2 + '">' + icon + '</span>';
+    $('cheerTitle').textContent = title; $('cheerText').textContent = text; $('cheerOk').textContent = 'Nice!'; $('cheer').hidden = false;
+  }
+  function renderLevel() {
+    const w = viewer(); const box = $('levelRow'); if (!box) return;
+    if (!w || (!loadedOnce && !LOCKS.length)) { box.hidden = true; return; }
+    const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total), nx = LEVELS[lv + 1];
+    const pct = nx ? Math.min(100, (total - LEVELS[lv][1]) / (nx[1] - LEVELS[lv][1]) * 100) : 100;
+    const n = earnedBadges().size, months = streak();
+    box.hidden = false;
+    box.innerHTML = '<span class="badge-ico" style="--g1:' + LEVELS[lv][2] + ';--g2:' + LEVELS[lv][3] + '">' + B_ICONS.medal + '</span><span class="mmid"><b>' + LEVELS[lv][0] + (lv ? ' saver' : '') + '</b><span>' + (nx ? money(nx[1] - total) + ' to ' + nx[0] : 'Top level reached') + ' · ' + n + ' of ' + BADGES.length + ' badges</span><span>' + (months ? months + '-month streak' : 'Start a streak with a deposit') + '</span><span class="lvbar"><i style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,' + LEVELS[lv][2] + ',' + LEVELS[lv][3] + ')"></i></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+  }
+  function renderBadges() {
+    const w = viewer(); const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total);
+    $('lvList').innerHTML = LEVELS.map((x, k) => '<div class="lv' + (k <= lv && w ? ' got' : '') + '"><span class="badge-ico" style="--g1:' + x[2] + ';--g2:' + x[3] + '">' + B_ICONS.medal + '</span><b>' + x[0] + '</b><span>' + (k ? money(x[1]).replace('.00', '') : 'Start') + '</span></div>').join('');
+    const got = earnedBadges();
+    $('badgeGrid').innerHTML = BADGES.map((b) => '<div class="bdg' + (got.has(b[0]) ? ' got' : '') + '"><span class="badge-ico" style="--g1:' + b[4] + ';--g2:' + b[5] + '">' + B_ICONS[b[3]] + '</span><b>' + b[1] + '</b><span>' + b[2] + '</span></div>').join('');
+    $('badgeCount').textContent = got.size + ' of ' + BADGES.length + ' earned';
+  }
+  $('levelRow').addEventListener('click', () => go('badges'));
+  function renderSavings() { renderCharts(); monthLine(); renderFx(); renderLevel(); if (page === 'badges') renderBadges(); checkBadges(); }
   // ------------------------------------------------------------------ safety screen
   async function renderSelf() {
     $('selfList').innerHTML = SELF.items.map((i) => '<li class="' + (i.ok ? 'ok' : 'bad') + '">' + (i.ok ? '✓ ' : '✗ ') + esc(i.label) + '</li>').join('');
@@ -860,12 +911,12 @@
   }
   $('liveCheck').addEventListener('click', async () => {
     const who = viewer(); const box = $('liveOut');
-    if (!who || !LOCKS.length) { box.textContent = T('You have no locks to check yet.'); return; }
-    box.textContent = T('Checking every lock on 4 independent servers. This takes a few seconds…');
+    if (!who || !LOCKS.length) { box.textContent = 'You have no locks to check yet.'; return; }
+    box.textContent = 'Checking every lock on 4 independent servers. This takes a few seconds…';
     const lines = [];
     for (const l of LOCKS) {
-      try { await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, l.addr, { beneficiary: who }); lines.push('✓ ' + (l.name || short(l.addr)) + (AR ? ': أصلي، يدفع فقط إلى ' : ': genuine, pays only ') + short(who)); }
-      catch (e) { lines.push('✗ ' + short(l.addr) + ' · ' + T(e.message)); }
+      try { await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, l.addr, { beneficiary: who }); lines.push('✓ ' + (l.name || short(l.addr)) + ': genuine, pays only ' + short(who)); }
+      catch (e) { lines.push('✗ ' + short(l.addr) + ' · ' + e.message); }
     }
     box.textContent = lines.join('\n');
   });
@@ -906,8 +957,8 @@
         const name = l.name || (l.kind === 'goal' ? 'your ' + num(fmt(l.goal)) + ' ' + l.sym + ' goal' : 'your ' + l.sym + ' lock');
         const open = new Date(l.releaseTime * 1000), before = new Date(open.getTime() - 86400000);
         const what = l.kind === 'goal' ? 'reaches its backup date' : 'opens';
-        if (before.getTime() > now + 60000) list.push({ id: 2000 + n++, title: T('Tomorrow: ' + name + ' ' + what), body: T('It holds ' + num(fmt(l.balance)) + ' ' + l.sym + '.'), schedule: { at: before, allowWhileIdle: true } });
-        if (open.getTime() > now + 60000) list.push({ id: 2000 + n++, title: T(name.charAt(0).toUpperCase() + name.slice(1) + ' is open'), body: T('You can withdraw ' + num(fmt(l.balance)) + ' ' + l.sym + ' in TimeVault, or leave it and keep saving.'), schedule: { at: open, allowWhileIdle: true } });
+        if (before.getTime() > now + 60000) list.push({ id: 2000 + n++, title: ('Tomorrow: ' + name + ' ' + what), body: ('It holds ' + num(fmt(l.balance)) + ' ' + l.sym + '.'), schedule: { at: before, allowWhileIdle: true } });
+        if (open.getTime() > now + 60000) list.push({ id: 2000 + n++, title: (name.charAt(0).toUpperCase() + name.slice(1) + ' is open'), body: ('You can withdraw ' + num(fmt(l.balance)) + ' ' + l.sym + ' in TimeVault, or leave it and keep saving.'), schedule: { at: open, allowWhileIdle: true } });
       }
       if (list.length) await LN.schedule({ notifications: list });
       notifyNote('Reminders on. You will get a reminder before each lock opens.');
@@ -917,12 +968,6 @@
   function remindersChanged() { if (LN && store.get('notify') === '1') { clearTimeout(remT); remT = setTimeout(() => scheduleNotifications(false), 1500); } }
   $('notifyBtn').addEventListener('click', () => scheduleNotifications(true));
   if (LN) $('notifyBtn').hidden = store.get('notify') === '1';
-
-  // ------------------------------------------------------------------ language switch
-  document.querySelectorAll('[data-lang]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.lang === LANG));
-    b.addEventListener('click', () => { if (b.dataset.lang === LANG) return; store.set('lang', b.dataset.lang); location.reload(); });
-  });
 
   // ------------------------------------------------------------------ boot
   if (NATIVE) $('testsLink').href = TESTS_URL;
