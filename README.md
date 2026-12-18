@@ -6,6 +6,12 @@ Create a savings goal with a backup date or choose a fixed unlock date. Home sho
 
 There is no server, no account and no company holding your coins. The app is a single web page that talks directly to the Arbitrum blockchain and to your wallet. It works with any wallet app that supports WalletConnect, such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.
 
+## Practice with a demo wallet
+
+Choose **Try a demo wallet** on the welcome screen or in the menu. Practice starts with 2,000 simulated USDC, 1,000 simulated USDT0 and 1,050 in sample locks. Add 250 USDC to the laptop goal or use **+7 days** to unlock the travel fund. Try a withdrawal, create another lock or explore achievements.
+
+Demo mode uses local arithmetic and separate browser storage. It skips wallet connections, blockchain providers and signing. It does not simulate fees or test a real transaction. **Reset** clears only practice data. **Exit demo** returns to the regular app.
+
 ## Back up and recover locks
 
 TimeVault keeps a second local address list for each wallet. Both local lists can disappear when you clear storage or lose a device. After creating a lock, the web app requests a JSON download. Browsers may block the download. Use **Settings → Save a backup list** to save another copy. On Android, this button copies the backup to the clipboard. Paste it into secure storage outside the app. The list can reveal addresses, names and goals. It contains no signing keys and cannot replace your wallet backup.

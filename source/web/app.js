@@ -14,15 +14,19 @@
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const short = (a) => (a ? a.slice(0, 8) + '…' + a.slice(-7) : ''); // long enough that look-alike scam addresses don't match
+  const short = (a) => a === 'Practice wallet' ? a : (a ? a.slice(0, 8) + '…' + a.slice(-7) : ''); // long enough that look-alike scam addresses don't match
   // Every supported coin uses the same number of decimals, and the screens rely on that. If a coin with other
   // decimals is ever added, money actions stop here instead of showing or sending wrong amounts.
   const DEC = TOKENS.USDC.decimals;
   const SAME_DEC = Object.values(TOKENS).every((t) => t.decimals === DEC);
   const fmt = (x) => Number(ethers.formatUnits(x, DEC));
+  const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+  const storagePrefix = DEMO ? 'timevault.practice.v1.' : 'tv3.';
+  let demoOffset = 0;
+  const nowMs = () => Date.now() + demoOffset;
   const store = {
-    get(k, d = '') { try { const v = localStorage.getItem('tv3.' + k); return v === null ? d : v; } catch { return d; } },
-    set(k, v) { try { v === '' || v == null ? localStorage.removeItem('tv3.' + k) : localStorage.setItem('tv3.' + k, v); } catch {} },
+    get(k, d = '') { try { const v = localStorage.getItem(storagePrefix + k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { v === '' || v == null ? localStorage.removeItem(storagePrefix + k) : localStorage.setItem(storagePrefix + k, v); } catch {} },
     json(k, d) { try { return JSON.parse(this.get(k, '')) ?? d; } catch { return d; } },
     setJson(k, v) { this.set(k, JSON.stringify(v)); },
   };
@@ -32,7 +36,7 @@
   const dateStr = (s) => new Date(Number(s) * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   const plural = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's');
   const untilStr = (ts) => {
-    const days = (Number(ts) - Date.now() / 1000) / DAY;
+    const days = (Number(ts) - nowMs() / 1000) / DAY;
     if (days <= 0) return 'now';
     if (days < 1) return 'today';
     if (days < 61) return plural(Math.ceil(days), 'day');
@@ -53,7 +57,7 @@
   if (!SELF.ok) document.body.classList.add('broken');
 
   // ------------------------------------------------------------------ read-only blockchain access: 4 independent servers
-  const providers = RPCS.map((u) => {
+  const providers = DEMO ? [] : RPCS.map((u) => {
     const req = new ethers.FetchRequest(u); req.timeout = 9000;
     return new ethers.JsonRpcProvider(req, CHAIN_ID, { staticNetwork: ethers.Network.from(CHAIN_ID), cacheTimeout: -1, batchMaxCount: 1 });
   });
@@ -64,7 +68,7 @@
   let wc = null, eip = null, account = '', chainId = 0;
   const viewer = () => account || store.get('watch');
 
-  const guard = TV.makeGuard(ethers, {
+  const guard = DEMO ? null : TV.makeGuard(ethers, {
     providers, need: 2, tokens: TOKENS, chainId: CHAIN_ID, maxBaseFee: ethers.parseUnits('2', 'gwei'),
     getAccount: () => account,
     getSigner: async () => { if (!eip) throw new TV.Refused('Connect your wallet first.'); return new ethers.BrowserProvider(eip).getSigner(account); },
@@ -103,7 +107,7 @@
     };
     try {
       if (!navigator.locks?.request) return await submit();
-      return await navigator.locks.request('tv3.' + key, { ifAvailable: true }, held => {
+      return await navigator.locks.request(storagePrefix + key, { ifAvailable: true }, held => {
         if (!held) throw new TV.Refused('A deposit is already open in another tab.');
         return submit();
       });
@@ -135,6 +139,7 @@
     catch { throw new TV.Refused('Switch your wallet to Arbitrum One, then try again.'); }
   }
   async function initWc(connectNow) {
+    if (DEMO) return;
     const projectId = store.get('wcid') || BUILT_IN_WC_ID;
     if (!projectId) { if (connectNow) { go('setup'); $('wcId').closest('details').open = true; $('wcId').focus(); toast('This copy of TimeVault needs a WalletConnect Project ID. Add one under Advanced.', 8000); } return; }
     if (!wc) {
@@ -238,7 +243,7 @@
   const hiddenKey = (w) => 'hidden.' + w.toLowerCase();
   const isHidden = (w, a) => store.json(hiddenKey(w), []).includes(a.toLowerCase());
   // finished = empty AND (its date has passed OR money went in before, i.e. it was withdrawn)
-  const isFinished = (l) => l.balance === 0n && (Date.now() / 1000 >= l.releaseTime || !!(history && history.some((h) => h.to === l.addr)));
+  const isFinished = (l) => l.balance === 0n && (nowMs() / 1000 >= l.releaseTime || !!(history && history.some((h) => h.to === l.addr)));
   const backupKey = w => 'recovery.' + w.toLowerCase();
   function saveIndex(w, entries) {
     const addresses = [...new Set([...store.json(backupKey(w), []), ...entries.map(e => e.addr)])];
@@ -293,6 +298,7 @@
   const cacheKey = (w) => 'cache.' + w.toLowerCase();
   function setUpdating(on) { $('upd').hidden = !on; }
   async function refresh() {
+    if (DEMO) return demoRefresh();
     const who = viewer();
     renderSelf();
     if (!who) { historyLoaded = false; history = null; historyFor = ''; renderHistory(); LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
@@ -338,6 +344,7 @@
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
   let page = 'home', depth = 0;
   function show(t) {
+    if (DEMO && ['setup', 'safety'].includes(t)) t = 'home';
     TABS.forEach((x) => { $('tab-' + x).hidden = x !== t; });
     page = t; document.body.dataset.page = t; window.scrollTo(0, 0); onScroll();
     if (t === 'badges') renderBadges();
@@ -411,7 +418,7 @@
   }
 
   function lockState(l) {
-    const now = Date.now() / 1000, timeUp = now >= l.releaseTime, goalHit = l.kind === 'goal' && l.balance >= l.goal, empty = l.balance === 0n;
+    const now = nowMs() / 1000, timeUp = now >= l.releaseTime, goalHit = l.kind === 'goal' && l.balance >= l.goal, empty = l.balance === 0n;
     const ready = !empty && (timeUp || goalHit);
     let label, cls;
     if (l.kind === 'goal') {
@@ -441,7 +448,7 @@
     if (!who) { box.innerHTML = '<div class="empty">Connect your wallet to see your savings.</div>'; return; }
     if (!loadedOnce && !LOCKS.length && getList(who).length) { box.innerHTML = '<div class="group"><div class="pot-row skel"></div><div class="pot-row skel"></div></div>'; return; }
     const rej = [...rejected.entries()];
-    const now = Date.now() / 1000;
+    const now = nowMs() / 1000;
     const finished = LOCKS.filter(isFinished), active = LOCKS.filter((l) => !isFinished(l));
     let html = '';
     if (!LOCKS.length) html = '<div class="empty"><b>No locks yet.</b><br>Tap <b>New lock</b> above to start saving.</div>';
@@ -452,7 +459,8 @@
         '<span class="pot-mid"><b>' + lockName(l) + '</b><span class="' + s.cls + '">' + s.label + '</span></span>' +
         '<span class="pot-end"><b>' + money(fmt(l.balance)) + '</b><span>' + (g ? 'of ' + money(fmt(l.goal)).replace(/\.00$/, '') : l.sym) + '</span></span></button>';
     }).join('') + '</div>';
-    if (finished.length) html += '<details class="rejected"><summary>Finished (' + finished.length + ')</summary>' + finished.map((l) => '<div class="small">' + esc(l.name || (l.kind === 'goal' ? num(fmt(l.goal)) + ' ' + l.sym + ' goal' : l.sym + ' lock')) + ': ' + (now >= l.releaseTime ? 'ended ' + dateStr(l.releaseTime) : 'withdrawn') + ', nothing left inside. <a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">View</a> · <a href="#" data-hide="' + l.addr + '">Hide</a></div>').join('') + '</details>';
+    if (DEMO && finished.length) html += '<div class="small muted">Finished locks · ' + finished.length + '</div>';
+    if (!DEMO && finished.length) html += '<details class="rejected"><summary>Finished (' + finished.length + ')</summary>' + finished.map((l) => '<div class="small">' + esc(l.name || (l.kind === 'goal' ? num(fmt(l.goal)) + ' ' + l.sym + ' goal' : l.sym + ' lock')) + ': ' + (now >= l.releaseTime ? 'ended ' + dateStr(l.releaseTime) : 'withdrawn') + ', nothing left inside. <a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">View</a> · <a href="#" data-hide="' + l.addr + '">Hide</a></div>').join('') + '</details>';
     if (rej.length) html += '<details class="rejected"><summary>' + rej.length + ' address' + (rej.length > 1 ? 'es' : '') + ' hidden: not a genuine TimeVault lock for this wallet</summary>' + rej.map(([a, why]) => '<div class="small"><span class="mono">' + esc(a) + '</span><br>' + esc(why) + '</div>').join('') + '</details>';
     const finOpen = !!box.querySelector('details.rejected[open]');
     box.innerHTML = html;
@@ -476,7 +484,7 @@
     const v = $('lockView'); const l = LOCKS.find((x) => x.addr === viewAddr);
     if (!l) { v.innerHTML = '<div class="empty">This lock is no longer in your list.</div>'; return; }
     const detOpen = !!v.querySelector('details[open]');
-    const s = lockState(l), g = l.kind === 'goal', now = Date.now() / 1000;
+    const s = lockState(l), g = l.kind === 'goal', now = nowMs() / 1000;
     const pct = g ? Math.min(100, 100 * fmt(l.balance) / fmt(l.goal)) : Math.min(100, Math.max(0, l.created ? (now - l.created) / (l.releaseTime - l.created) * 100 : (s.timeUp ? 100 : 0)));
     const mine = account && account === l.beneficiary;
     const row = (k, val) => '<div class="irow"><span>' + k + '</span><b>' + val + '</b></div>';
@@ -492,16 +500,17 @@
       '<div class="group">' +
         (g ? row('Opens at', num(fmt(l.goal)) + ' ' + l.sym) + row('Backup date', dateStr(l.releaseTime)) : row('Opens on', dateStr(l.releaseTime))) +
         row('Pays out to', '<span class="mono">' + short(l.beneficiary) + '</span>' + (mine ? ' (you)' : '')) +
-        row('Coin', coinName(l.sym) + ' on Arbitrum One') +
-        row('Verification', 'Rechecked before signing') +
+        row('Coin', coinName(l.sym) + (DEMO ? ' · demo' : ' on Arbitrum One')) +
+        row('Verification', DEMO ? 'Simulation only' : 'Rechecked before signing') +
       '</div>' +
       '<details class="group pad"><summary>Lock address and details</summary><p class="small caution">Only ever send ' + l.sym + ' on the Arbitrum One network to this address, using Add money. Any other coin or network sent here is lost forever.</p><div class="mono small">Lock ' + l.addr + '<br>Coin ' + l.token + '<br>Pays to ' + l.beneficiary + '<br>Contract ' + (g ? 'GoalTimelock' : 'TokenTimelock (OpenZeppelin)') + '<br><a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">Open on Arbiscan</a></div>' + (l.balance === 0n ? '<button class="btn ghost small" data-hide="' + l.addr + '" style="margin-top:10px">Hide this lock</button>' : '') + '</details>';
-    if (detOpen) v.querySelector('details').open = true;
+    if (DEMO) v.querySelector('details')?.remove();
+    else if (detOpen) v.querySelector('details').open = true;
     const acts = $('lvActs');
     const act = (icon, label, fn) => { const b = document.createElement('button'); b.innerHTML = '<span class="qi">' + icon + '</span><span class="lbl">' + label + '</span>'; b.onclick = () => fn(b); acts.appendChild(b); };
     if (mine && !s.timeUp && !s.goalHit) act(ACT_ADD, 'Add money', () => openDeposit(l));
-    if (mine && !s.timeUp && !s.goalHit) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
-    if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
+    if (!DEMO && mine && !s.timeUp && !s.goalHit) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
+    if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => DEMO ? demoWithdraw(l) : run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
     acts.style.gridTemplateColumns = 'repeat(' + acts.children.length + ', 1fr)';
     bindHide(v);
     v.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { store.set('range', b.dataset.range); renderCharts(); }));
@@ -603,6 +612,7 @@
     const l = depLock; const raw = $('depAmount').value.trim();
     let amt; try { amt = ethers.parseUnits(raw || '0', TOKENS[l.sym].decimals); } catch { return toast('Enter an amount like 25 or 25.50'); }
     if (amt <= 0n) return toast('Enter an amount.');
+    if (DEMO) return demoDeposit(l, amt);
     $('depSheet').hidden = true; // close this sheet first so the confirm screen is visible on top
     run($('depGo'), async () => {
       await ensureArbitrum();
@@ -615,8 +625,8 @@
   // ------------------------------------------------------------------ new lock
   const lockType = () => ($('typeGoal').checked ? 'goal' : 'date');
   function setDate(d) { $('lkDate').value = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); updateSummary(); }
-  document.querySelectorAll('[data-months]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setMonth(d.getMonth() + Number(b.dataset.months)); setDate(d); }));
-  document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() + Number(b.dataset.days)); setDate(d); }));
+  document.querySelectorAll('[data-months]').forEach((b) => b.addEventListener('click', () => { const d = new Date(nowMs()); d.setMonth(d.getMonth() + Number(b.dataset.months)); setDate(d); }));
+  document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { const d = new Date(nowMs()); d.setDate(d.getDate() + Number(b.dataset.days)); setDate(d); }));
   document.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => { $('lkGoal').value = b.dataset.goal; updateSummary(); }));
   ['typeGoal', 'typeDate'].forEach((id) => $(id).addEventListener('change', applyType));
   ['lkName', 'lkToken', 'lkAmount', 'lkDate', 'lkAgree', 'lkGoal'].forEach((id) => $(id).addEventListener('input', updateSummary));
@@ -625,12 +635,12 @@
     const g = lockType() === 'goal';
     $('goalField').hidden = !g; $('amountLabel').textContent = g ? 'Add money now (optional)' : 'How much to lock';
     $('dateLabel').textContent = g ? 'Backup date' : 'Unlock date'; $('dateHint').hidden = !g;
-    if (!$('lkDate').value) { const d = new Date(); d.setMonth(d.getMonth() + (g ? 24 : 6)); setDate(d); }
+    if (!$('lkDate').value) { const d = new Date(nowMs()); d.setMonth(d.getMonth() + (g ? 24 : 6)); setDate(d); }
     updateSummary();
   }
   function unlockTs() {
     const v = $('lkDate').value; if (!v) return 0;
-    const [y, mo, d] = v.split('-').map(Number); const n = new Date();
+    const [y, mo, d] = v.split('-').map(Number); const n = new Date(nowMs());
     return Math.floor(new Date(y, mo - 1, d, n.getHours(), n.getMinutes() + 5, 0).getTime() / 1000);
   }
   function parse6(v) { try { return v.trim() ? ethers.parseUnits(v.trim(), DEC) : 0n; } catch { return null; } }
@@ -639,7 +649,7 @@
     const amt = parse6($('lkAmount').value), goal = parse6($('lkGoal').value), ts = unlockTs();
     const bal = WALLET[sym];
     $('lkBal').textContent = bal !== undefined ? 'You have ' + num(fmt(bal), 6) + ' ' + sym + ' in your wallet.' : '';
-    const days = ts ? (ts - Date.now() / 1000) / DAY : 0;
+    const days = ts ? (ts - nowMs() / 1000) / DAY : 0;
     const warn = [], todo = [], caution = [];
     if (amt === null) warn.push('Enter the amount as a number, like 25 or 25.50.');
     if (g && goal === null) warn.push('Enter your goal as a number, like 1000.');
@@ -650,6 +660,7 @@
     if (bal !== undefined && amt && amt > bal) warn.push('That is more ' + sym + ' than you have in your wallet.');
     else if (bal !== undefined && amt && amt * 10n > bal * 8n) caution.push('You are locking most of your ' + sym + '. Keep enough outside for the next month or two.');
     if (g && goal && amt && amt >= goal) warn.push('This amount already reaches your goal, so the lock would open straight away. Pick a bigger goal.');
+    if ((amt !== null && amt < 0n) || (g && goal !== null && goal < 0n)) warn.push('Use positive amounts.');
     if (!account) todo.push('Connect your wallet (button at the top).');
     if (!SELF.ok) warn.push('Safety check failed. Do not use this copy of the app.');
     const ok = !warn.length && !todo.length && ts && $('lkAgree').checked;
@@ -673,6 +684,7 @@
     const g = lockType() === 'goal', sym = $('lkToken').value;
     const amt = parse6($('lkAmount').value) || 0n, goal = g ? parse6($('lkGoal').value) : undefined, ts = unlockTs();
     const name = $('lkName').value.trim().slice(0, 40);
+    if (DEMO) return demoCreate(g ? 'goal' : 'date', sym, goal, amt, ts, name);
     $('lkSteps').hidden = false; [1, 2, 3].forEach((n) => step(n, ''));
     $('st3').textContent = amt > 0n ? 'Add ' + num(fmt(amt), 6) + ' ' + sym + ' to the lock (approve in your wallet)' : 'No money added yet. Use Add money on the Savings screen any time.';
     run($('lkGo'), async () => {
@@ -868,7 +880,7 @@
 
   $('quickAdd').addEventListener('click', () => { // add money: straight to the lock if there is only one you can add to
     if (!account) return toast('Connect your wallet first.');
-    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && !lockState(l).ready && Date.now() / 1000 < l.releaseTime);
+    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && !lockState(l).ready && nowMs() / 1000 < l.releaseTime);
     if (mine.length === 1) return openDeposit(mine[0]);
     if (!mine.length) { go('new'); return toast('Create a new lock to start saving.'); }
     $('locks').scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Pick which savings to add money to.');
@@ -882,7 +894,7 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
   // Deposit history for the current wallet
-  const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const monthKey = (d = new Date(nowMs())) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   let history = null, historyFor = '', historyFailed = false;
   // Deposits into each lock, cached per lock: after the first full look-back, only new blocks are fetched.
   const HWIN = 9_900_000, HWINDOWS = 13;
@@ -944,7 +956,7 @@
   function streak() { // months in a row with at least one deposit; the current month only counts once you save in it
     if (!history) return 0;
     const months = new Set(history.filter((h) => h.time).map((h) => monthKey(new Date(h.time * 1000))));
-    const d = new Date(); d.setDate(1); let s = 0;
+    const d = new Date(nowMs()); d.setDate(1); let s = 0;
     for (let i = 0; i < 240; i++) { if (months.has(monthKey(d))) s++; else if (i > 0) break; d.setMonth(d.getMonth() - 1); }
     return s;
   }
@@ -973,7 +985,7 @@
     if (!box) return;
     if (!locks.length || !history) { box.hidden = !locks.length; if (locks.length) box.querySelector('.ch-plot').innerHTML = '<p class="ch-empty">Loading your history…</p>'; return; }
     box.hidden = false;
-    const now = Math.floor(Date.now() / 1000), addrs = new Set(locks.map((l) => l.addr));
+    const now = Math.floor(nowMs() / 1000), addrs = new Set(locks.map((l) => l.addr));
     const deps = history.filter((h) => addrs.has(h.to) && h.time).map((h) => h.time).sort((a, b) => a - b);
     const first = Math.min(deps[0] || now, ...locks.map((l) => l.created || now));
     const begin = Math.min(first - DAY, now - DAY), start = RANGES[range] ? Math.max(now - RANGES[range] * DAY, begin) : begin; // start a day before the first deposit, so the line rises from zero
@@ -1013,7 +1025,7 @@
   function monthLine() { // "+$180 locked this month"
     const el = $('monthLine'); if (!el) return;
     if (!viewer() || !history || (!history.length && !historyLoaded)) { el.hidden = true; return; }
-    const m = new Date(); m.setDate(1); m.setHours(0, 0, 0, 0);
+    const m = new Date(nowMs()); m.setDate(1); m.setHours(0, 0, 0, 0);
     const sum = history.filter((h) => h.time * 1000 >= m.getTime()).reduce((s, h) => s + fmt(h.amount), 0);
     el.hidden = false; el.className = 'chip' + (sum > 0 ? ' up' : '');
     el.textContent = sum > 0 ? '+' + money(sum) + ' this month' : 'Nothing locked yet this month';
@@ -1067,7 +1079,7 @@
     ['goal-hit', 'Goal reached', 'Reach a savings goal.', 'target', '#22B573', '#45E0A6', (c) => c.goalHit],
   ];
   function badgeCtx() {
-    const now = Date.now() / 1000, h = history || [];
+    const now = nowMs() / 1000, h = history || [];
     const live = LOCKS.filter((l) => l.balance > 0n), liveAddr = new Set(live.map((l) => l.addr));
     const oldest = h.filter((x) => liveAddr.has(x.to) && x.time).reduce((m, x) => Math.min(m, x.time), now);
     return { locks: LOCKS.length, deps: h.length, biggest: h.reduce((m, x) => Math.max(m, fmt(x.amount)), 0), active: LOCKS.filter((l) => !isFinished(l)).length,
@@ -1186,6 +1198,112 @@
   if (LN) $('notifyBtn').hidden = store.get('notify') === '1';
 
   // ------------------------------------------------------------------ boot
+  // Practice balances use the same six-decimal units as the real screens.
+  // No valid wallet or contract addresses, RPC, signing, or exchange deposits.
+  function demoRefresh() {
+    loadedOnce = historyLoaded = true;
+    $('demoDate').textContent = dateStr(nowMs() / 1000);
+    renderHistory(); render();
+    $('menuWallet').textContent = 'Practice wallet';
+    $('walletLine').textContent = num(fmt(WALLET.USDC), 6) + ' USDC · ' + num(fmt(WALLET.USDT), 6) + ' USDT0 · simulated';
+    $('gasHint').hidden = true;
+  }
+  function saveDemo() {
+    store.setJson('state', {
+      offset: demoOffset,
+      balances: { USDC: String(WALLET.USDC), USDT: String(WALLET.USDT) },
+      locks: LOCKS.map(serL),
+      deposits: history.map(h => ({ ...h, amount: String(h.amount) })),
+    });
+    demoRefresh();
+  }
+  function demoDeposit(l, amount) {
+    if (!LOCKS.includes(l) || isFinished(l) || lockState(l).ready || l.releaseTime <= nowMs() / 1000)
+      return toast('This demo lock has closed.');
+    if (amount <= 0n || amount > WALLET[l.sym]) return toast('Check the amount and your demo balance.');
+    WALLET[l.sym] -= amount;
+    l.balance += amount;
+    history.unshift({ time: Math.floor(nowMs() / 1000), fromMe: true, sym: l.sym, to: l.addr, amount });
+    $('depSheet').hidden = true;
+    saveDemo();
+    toast('Added ' + num(fmt(amount), 6) + ' demo ' + coinName(l.sym) + '.');
+  }
+  function demoCreate(kind, sym, goal, amount, releaseTime, name) {
+    const created = Math.floor(nowMs() / 1000);
+    if (amount < 0n || amount > WALLET[sym] || !(releaseTime > created) ||
+        (kind === 'goal' ? !goal || goal <= amount : !amount)) return toast('Check your lock settings.');
+    const lock = { addr: 'demo-' + (LOCKS.length + 1), beneficiary: account, sym, kind,
+      name, releaseTime, goal: goal || 0n, balance: 0n, created };
+    LOCKS.push(lock);
+    if (amount) demoDeposit(lock, amount);
+    else saveDemo();
+    $('lkName').value = $('lkAmount').value = $('lkGoal').value = '';
+    $('lkAgree').checked = false;
+    updateSummary(); go('home'); toast('Demo lock created.');
+  }
+  function demoWithdraw(l) {
+    if (!LOCKS.includes(l) || !lockState(l).ready) return toast('This lock is still closed.');
+    const amount = l.balance;
+    WALLET[l.sym] += amount;
+    l.balance = 0n;
+    saveDemo(); go('home');
+    toast('Returned ' + num(fmt(amount), 6) + ' demo ' + coinName(l.sym) + ' to your practice wallet.');
+  }
+  function startDemo() {
+    document.body.classList.add('practice');
+    document.title = 'TimeVault · Demo wallet';
+    const policy = document.createElement('meta');
+    policy.httpEquiv = 'Content-Security-Policy';
+    policy.content = "connect-src 'none'";
+    document.head.appendChild(policy);
+    account = 'Practice wallet';
+    const state = store.json('state', null);
+    if (state) {
+      demoOffset = state.offset;
+      WALLET = { USDC: BigInt(state.balances.USDC), USDT: BigInt(state.balances.USDT), ETH: 0n };
+      LOCKS = state.locks.map(deL);
+      history = state.deposits.map(h => ({ ...h, amount: BigInt(h.amount) }));
+    } else {
+      WALLET = { USDC: 2000000000n, USDT: 1000000000n, ETH: 0n };
+      const now = Math.floor(nowMs() / 1000);
+      const seed = (n, name, kind, sym, balance, goal, days) => ({
+        addr: 'demo-' + n, beneficiary: account, name, kind, sym, balance, goal,
+        created: now - 70 * DAY, releaseTime: now + days * DAY
+      });
+      LOCKS = [seed(1, 'New laptop', 'goal', 'USDC', 750000000n, 1000000000n, 180),
+        seed(2, 'Travel', 'date', 'USDT', 300000000n, 0n, 7)];
+      history = [];
+      for (let i = 0; i < 3; i++) {
+        const d = new Date(nowMs()); d.setDate(1); d.setMonth(d.getMonth() - i); d.setHours(0, 0, 0, 0);
+        for (const l of LOCKS) history.push({ fromMe: true, sym: l.sym, to: l.addr, amount: l.balance / 3n, time: d.getTime() / 1000 });
+      }
+      for (const l of LOCKS) l.created = history[history.length - 1].time;
+    }
+    $('welcome').hidden = true; $('homeMain').hidden = false;
+    $('demoTools').hidden = false; $('demoTag').hidden = false;
+    $('lkGo').textContent = 'Create demo lock';
+    $('depGo').textContent = 'Deposit demo funds';
+    $('depTabWallet').textContent = 'Demo funds only';
+    $('demoWeek').onclick = () => {
+      demoOffset += 7 * DAY * 1000;
+      $('lkDate').value = ''; applyType(); saveDemo();
+      toast('Demo clock advanced one week.');
+    };
+    $('demoReset').onclick = () => {
+      if (!confirm('Reset demo balances, progress and dates? Your real wallet is unaffected.')) return;
+      for (const key of Object.keys(localStorage)) if (key.startsWith(storagePrefix)) localStorage.removeItem(key);
+      location.reload();
+    };
+    $('demoExit').onclick = () => location.assign(location.pathname);
+    applyType(); saveDemo();
+  }
+
+  $('tryDemo').onclick = $('menuDemo').onclick = () => location.assign('?demo=1');
+  if (DEMO) {
+    window.history.replaceState({ tv: 'home', d: 0 }, ''); show('home');
+    startDemo();
+    return;
+  }
   if (NATIVE) $('testsLink').href = TESTS_URL;
   $('wcId').value = store.get('wcid');
   codeFingerprints(); applyType();
