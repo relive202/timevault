@@ -12,7 +12,6 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>TimeVault</title>
-<script>{{HEADJS}}</script>
 <style>
 /* TimeVault visual system: quiet hardware-wallet style. Neutral greys, one soft glow behind the balance, colour only in the lock icons. */
 @font-face { font-family: "Onest"; src: url({{FONT_URL}}) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -96,15 +95,6 @@ section { display: grid; gap: 16px; }
 .group { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; display: grid; }
 .group.pad { padding: 16px; gap: 12px; }
 
-/* payday card */
-#today > div { border-radius: var(--r-lg); padding: 16px; display: grid; gap: 14px; background: var(--surface); }
-#today b { display: block; font: 600 15.5px var(--display); }
-#today .label { font-size: 13px; }
-#today span:not(.label):not(.big-check) { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-#today .btn { width: 100%; background: var(--raised); color: var(--ink); }
-.today-ok { display: flex !important; align-items: center; gap: 14px !important; }
-.big-check { width: 38px; height: 38px; border-radius: 50%; background: var(--mint); color: #05291C; display: grid; place-items: center; font-size: 1.05rem; font-weight: 800; flex: none; }
-
 /* locks: one grouped list of rows, colour only in each icon */
 .ledger { display: grid; gap: 12px; }
 .pot-row { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 13px 16px; cursor: pointer; transition: background .12s; }
@@ -184,15 +174,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .seg .check b { font-size: 15px; }
 .summary { font-size: 14px; background: var(--raised); border-radius: var(--r-md); padding: 15px; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .summary b { font-weight: 600; }
-.split-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); margin-bottom: 4px; }
-.split-bar i { display: block; height: 100%; }
-.split-line { display: flex; align-items: center; gap: 9px; }
-.split-line::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); flex: none; }
-.split-line span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.split-sub { font-size: 13px; color: var(--muted); padding-inline-start: 19px; margin-top: -3px; }
-.split-sub .badge { margin-inline-start: 6px; }
-.gp-log { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--muted); }
-.gp-log li { display: flex; gap: 8px; } .gp-log b { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
 .steps { display: grid; gap: 9px; font-size: 14px; }
 .steps div { display: flex; gap: 10px; align-items: center; color: var(--muted); }
 .steps div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--faint); flex: none; }
@@ -200,8 +181,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .steps div.done { color: var(--ink); } .steps div.done::before { border-color: var(--mint); background: var(--mint); }
 .notice { background: var(--amber-soft); color: var(--ink); padding: 13px 15px; border-radius: var(--r-sm); font-size: 14px; }
 .notice.bad { background: var(--bad-soft); }
-.bar.amber > i { background: var(--amber); } .bar.red > i { background: var(--bad); }
-.sweep { display: grid; gap: 6px; } .sweep b { font-weight: 650; } .sweep span { font-size: 13.5px; } .sweep .btn { justify-self: start; margin-top: 4px; }
 .badge { justify-self: start; font: 600 12px var(--body); color: var(--mint); background: var(--mint-soft); padding: 4px 9px; border-radius: 999px; }
 .capbox { display: grid; gap: 8px; }
 .srow { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; } .srow > span { color: var(--muted); } .srow b { font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -223,17 +202,10 @@ pre:empty { display: none; }
 .protect li { display: grid; grid-template-columns: 38px 1fr; column-gap: 14px; font-size: 14px; }
 .protect li::before { content: ""; grid-row: span 2; width: 38px; height: 38px; border-radius: 12px; background: var(--mint-soft) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345E0A6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 .protect b { font-size: 15px; }
-.streak { display: flex; align-items: baseline; gap: 10px; }
-.streak b { font: 700 2.8rem/1 var(--display); letter-spacing: -.04em; color: var(--mint); }
 ol.hist { list-style: none; margin: 0; padding: 0; display: grid; }
 ol.hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; align-items: baseline; }
 ol.hist li:last-child { border-bottom: 0; }
 ol.hist b { font-variant-numeric: tabular-nums; color: var(--mint); font-weight: 600; }
-.lesson { border-bottom: 1px solid var(--line-soft); padding: 13px 0; }
-.lesson:last-child { border-bottom: 0; }
-.lesson summary { font-size: 15px; color: var(--ink); font-weight: 600; }
-.lesson.read summary { color: var(--muted); font-weight: 500; }
-.lesson p { margin-top: 8px; font-size: 14px; color: var(--muted); max-width: 60ch; }
 
 
 /* sheets */
@@ -250,7 +222,7 @@ ol.hist b { font-variant-numeric: tabular-nums; color: var(--mint); font-weight:
 @media (prefers-reduced-motion: no-preference) { #waitBar .wb-text b::before { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: #14142A; padding: 13px 18px; border-radius: 18px; font-size: 14px; font-weight: 550; width: max-content; max-width: calc(100% - 32px); z-index: 40; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 body.broken main::before { content: "Safety check failed: this copy of the app does not match the tested code. Do not use it."; display: block; background: var(--bad); color: #fff; padding: 12px; border-radius: var(--r-sm); font-weight: 600; }
-@media (prefers-reduced-motion: no-preference) { .bar > i, .dial .fill { transition: width .6s ease, stroke-dashoffset .9s ease; } }
+@media (prefers-reduced-motion: no-preference) { .bar > i { transition: width .6s ease, stroke-dashoffset .9s ease; } }
 
 /* welcome */
 .wide { width: 100%; }
@@ -344,7 +316,6 @@ button.chip { cursor: pointer; }
 #lockChart { --c1: var(--g1); }
 .ch-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .ch-top > div:first-child { min-width: 0; }
-html[dir="rtl"] .ch-val { direction: ltr; text-align: right; }
 .ch-label { display: block; font-size: 13px; color: var(--muted); }
 .ch-val .pct { font-size: 13px; font-weight: 600; color: var(--muted); }
 .ch-val { display: block; white-space: nowrap; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -357,6 +328,8 @@ html[dir="rtl"] .ch-val { direction: ltr; text-align: right; }
 .ch-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--c1); box-shadow: 0 0 0 3px var(--surface); pointer-events: none; }
 .ch-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
 .ch-empty { color: var(--muted); font-size: 13.5px; padding-top: 50px; text-align: center; }
+.streak { display: flex; align-items: baseline; gap: 10px; }
+.streak b { font: 700 2.8rem/1 var(--display); letter-spacing: -.04em; color: var(--mint); }
 
 /* levels and badges */
 .badge-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, var(--g1), var(--g2)); flex: none; }
@@ -379,29 +352,20 @@ html[dir="rtl"] .ch-val { direction: ltr; text-align: right; }
 .bdg:not(.got) b { color: var(--muted); }
 .fx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-/* language switch */
-.langswitch { display: inline-flex; gap: 2px; background: var(--raised); border-radius: 999px; padding: 3px; justify-self: end; }
-.langswitch button { border: 0; background: none; color: var(--muted); font: 600 12.5px var(--body); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
-.langswitch button[aria-pressed="true"] { background: var(--ink); color: #141418; }
-.welcome > .langswitch { justify-self: end; margin-bottom: -10px; }
-
-/* Arabic: right to left. Amounts, addresses and the chart stay left to right. */
-html[lang="ar"] { --body: "Onest", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; }
-html[dir="rtl"] body { line-height: 1.6; }
-html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .big, html[dir="rtl"] .page-title, html[dir="rtl"] .welcome-title { letter-spacing: 0; }
-html[dir="rtl"] #backBtn svg, html[dir="rtl"] .chev { transform: scaleX(-1); }
-.big, .lock-amt, .pot-end b, .ch-val, .mini, .mono, .addr, .uri, #walletTotal, .streak b, .cheer-pct { unicode-bidi: isolate; }
-.big, .mono, .addr, .uri, .ch-plot, .ch-axis, input.mono, #liveOut, #appFp { direction: ltr; }
-html[dir="rtl"] .ch-axis { flex-direction: row; }
-html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right: 15px; padding-left: 36px; }
-@media (prefers-reduced-motion: no-preference) {
-  html[dir="rtl"] section:not(#tab-home):not([hidden]) { animation-name: slidein-rtl; }
-  @keyframes slidein-rtl { from { opacity: 0; transform: translateX(-28px); } }
-}
-/* until the Arabic text is in place, hide the page (it shows anyway after a moment if something goes wrong) */
-.tr-wait main, .tr-wait .sheet { visibility: hidden; animation: tr-show 0s 2.5s forwards; }
-@keyframes tr-show { to { visibility: visible; } }
+textarea, input[type="file"] { width:100%; max-width:100%; min-width:0; background:var(--raised); color:var(--ink); padding:10px; border-radius:10px; }
+#cfText, #exContract, #recoveryNote { overflow-wrap:anywhere; }
 #confirm { z-index: 26; } /* the confirm screen always sits above any other sheet */
+body.practice:has(.sheet:not([hidden])) #toast { top: 16px; bottom: auto; pointer-events: none; }
+body.practice #toast { pointer-events: none; }
+body.practice :is(#menuDemo, #connectBtn, [data-connect], #findBtn, #depTabEx, [data-tab="setup"], [data-tab="safety"], .rules, .hist a, #tab-menu .ver) { display:none; }
+.practice .hero { padding-top: 12px; }
+#demoTag { font-size: 12px; color: #79edd7; font-weight: 650; letter-spacing: .02em; }
+#demoTools { border:1px solid #2f5155; background:#13272b; padding:14px; border-radius:18px; display:grid; gap:10px; }
+#demoTools .row { justify-content:space-between; align-items:center; }
+#demoTools button { flex:1; padding-inline:10px; }
+#demoTools .demo-note { font-size:13px; color:#b1d5d1; }
+.practice .hist li { grid-template-columns: 1fr auto; }
+.practice #depSheet .tabs2 { grid-template-columns:1fr; }
 </style>
 </head>
 <body>
@@ -415,26 +379,31 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     <button class="iconbtn" id="backBtn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
     <div class="brand" aria-label="TimeVault"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B6CFF"/><stop offset="1" stop-color="#3F7BFF"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="10" fill="url(#lg)"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="16" cy="14.2" r="2.2" fill="#fff"/><rect x="15" y="15" width="2" height="5" rx="1" fill="#fff"/></svg></div>
     <div class="mini" id="miniTotal" aria-hidden="true"></div>
-    <div class="top-end"><span id="netPill" class="pill" hidden>Not connected</span><button id="connectBtn" class="btn small">Connect wallet</button><button class="iconbtn" data-tab="menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button></div>
+    <div class="top-end"><span id="demoTag" hidden>Demo wallet</span><span id="netPill" class="pill" hidden>Not connected</span><button id="connectBtn" class="btn small">Connect wallet</button><button class="iconbtn" data-tab="menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button></div>
   </header>
 
+  <div id="demoTools" hidden>
+    <div class="row"><b>Practice mode</b><span class="demo-note" id="demoDate"></span></div>
+    <div class="demo-note">Simulated funds only. No real wallet or transactions.</div>
+    <div class="row"><button class="btn small ghost" id="demoWeek">+7 days</button><button class="btn small ghost" id="demoReset">Reset</button><button class="btn small ghost" id="demoExit">Exit demo</button></div>
+  </div>
   <!-- HOME -->
   <section id="tab-home">
     <div id="welcome" class="card welcome">
-      <div class="langswitch notr"><button data-lang="en">English</button><button data-lang="ar">العربية</button></div>
-      <h2 class="welcome-title">Savings you can't touch until you reach your goal.</h2>
-      <p class="muted">TimeVault locks your digital dollars (USDC or USDT) in a safe on the blockchain. Nobody can take them out early, not even you. When you reach your goal, the money goes back to your wallet.</p>
+      <h2 class="welcome-title">Save for a goal or a date.</h2>
+      <p class="muted">Lock USDC or USDT0 until you reach a savings goal or a date you choose. Once unlocked, you can withdraw to your own wallet.</p>
       <ol class="how">
         <li><b>Connect your wallet</b><span>Any wallet app that supports WalletConnect.</span></li>
         <li><b>Set a goal</b><span>For example $1,000, plus a backup date in case you never get there.</span></li>
-        <li><b>Add money every payday</b><span>The coach tells you how much. It unlocks when you hit the goal.</span></li>
+        <li><b>Add money</b><span>Deposit when you like. You cannot withdraw early.</span></li>
       </ol>
       <button class="btn brass wide" data-connect>Connect wallet</button>
+      <button class="btn ghost wide" id="tryDemo">Try a demo wallet</button>
       <details class="need">
         <summary>What do I need?</summary>
         <ul>
           <li><b>A crypto wallet app</b> such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.</li>
-          <li><b>USDC or USDT on the Arbitrum network.</b> Most exchanges let you withdraw straight to Arbitrum.</li>
+          <li><b>USDC or USDT0 on Arbitrum One.</b> Most exchanges let you withdraw straight to Arbitrum.</li>
           <li><b>About $1 of ETH on Arbitrum</b> to pay the small network fees (a few cents each time).</li>
         </ul>
       </details>
@@ -442,7 +411,7 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
         <summary>How do I get USDC on Arbitrum?</summary>
         <ol class="guide">
           <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
+          <li><b>Choose USDC or USDT0 on Arbitrum One.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
           <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
           <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
           <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
@@ -453,25 +422,25 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     <div id="homeMain">
       <div class="hero">
         <div class="big" id="totalLocked">$0.00</div>
-        <span class="label">Total locked <span class="upd" id="upd" hidden>Updating</span></span>
+        <span class="label">Total savings <span class="upd" id="upd" hidden>Updating</span></span>
         <div class="hero-sub"><b id="walletTotal">—</b> in your wallet</div>
-        <div class="chips"><span class="chip" id="monthLine" hidden></span><button class="chip" id="fxLine" hidden></button></div>
-        <div hidden><svg viewBox="0 0 120 120"><g id="dialTicks"></g><circle id="dialFill" cx="60" cy="60" r="40"/></svg><span id="dialPct"></span><span id="dialCap"></span><span id="nextMilestone"></span><span id="lockCount"></span></div>
+        <div class="chips"><span class="chip up" id="available" hidden></span><span class="chip" id="monthLine" hidden></span><button class="chip" id="fxLine" hidden></button></div>
         <div class="quick">
           <button id="quickAdd"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>Add money</button>
           <button data-tab="new"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>New lock</button>
-          <button data-tab="coach"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Got paid</button>
+          <button data-tab="deposits"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Deposits</button>
         </div>
       </div>
       <div class="group pad chart" id="homeChart" hidden><div class="ch-top"><div><span class="ch-label"></span><b class="ch-val"></b></div><div class="ranges"><button data-range="1M">1M</button><button data-range="3M">3M</button><button data-range="1Y">1Y</button><button data-range="All">All</button></div></div><div class="ch-plot"></div><div class="ch-axis"></div></div>
       <p class="notice" id="gasHint" hidden>Your wallet needs a little ETH on the Arbitrum network (about $1) to pay transaction fees.</p>
-      <div id="sweepAlert" class="notice bad sweep" role="alert" hidden></div>
-      <div id="today"></div>
-      <div class="card" id="myGoal" hidden></div>
-      <div class="card" id="mySpend" hidden></div>
-      <div class="card" id="myDca" hidden></div>
       <button class="group mrow level" id="levelRow" hidden></button>
       <div class="ledger" id="locks"></div>
+      <div id="backupPrompt" class="card" hidden>
+        <b>Keep a copy of your lock addresses</b>
+        <p class="small">Save a backup outside this app. Phone storage can be cleared. Your wallet recovery phrase is never included.</p>
+        <div class="row"><button class="btn small" id="backupNow">Save backup</button><button class="btn small ghost" id="backupDismiss">Dismiss</button></div>
+      </div>
+      <p class="small muted" id="recoveryNote" role="status" hidden></p>
       <button class="link-btn" id="findBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span class="lbl">Find my locks</span></button>
     </div>
   </section>
@@ -497,8 +466,8 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
         <div class="presets"><button type="button" class="btn ghost small" data-months="3">3 months</button><button type="button" class="btn ghost small" data-months="6">6 months</button><button type="button" class="btn ghost small" data-months="12">1 year</button><button type="button" class="btn ghost small" data-months="24">2 years</button></div>
         <span class="small muted" id="dateHint">If you haven't reached the goal by this date, the lock opens anyway, so your money is never stuck forever.</span>
       </label>
-      <label for="lkToken">Which coin<select id="lkToken"><option value="USDC">USDC</option><option value="USDT">USDT</option></select>
-        <span class="small muted">Both are worth $1 each. Pick the one you have.</span>
+      <label for="lkToken">Which coin<select id="lkToken"><option value="USDC">USDC</option><option value="USDT">USDT0 (USDT)</option></select>
+        <span class="small muted">Both target $1. Their value can change. Pick the one you have.</span>
       </label>
       <label for="lkAmount"><span id="amountLabel">Add money now (optional)</span>
         <div class="inline"><input id="lkAmount" inputmode="decimal" placeholder="0.00" autocomplete="off"><button class="btn ghost small" id="lkMax" type="button">All</button></div>
@@ -525,47 +494,13 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     </div>
   </section>
 
-  <!-- COACH -->
-  <section id="tab-coach" hidden>
-    <h1 class="page-title">Got paid</h1>
-    <div class="card" id="gpCard">
-      <p class="small muted" id="gpRule"></p>
-      <label for="gpAmount">How much did you get paid?<input id="gpAmount" inputmode="decimal" placeholder="e.g. 150" autocomplete="off"></label>
-      <div class="summary" id="gpOut"></div>
-      <div class="row"><button class="btn brass" id="gpLock" hidden>Lock</button><button class="btn" id="gpDone" hidden>Done</button></div>
-      <div id="gpLog"></div>
-    </div>
-    <details class="card advanced" id="mySetup">
-      <summary><h2>My setup</h2></summary>
-      <p class="small muted">Fill this in once. Nothing here moves money or connects to Binance: you log Binance amounts yourself.</p>
-      <label for="myMode">Claude plan<select id="myMode"><option value="max">Claude Max $100</option><option value="pro">Claude Pro $20</option></select></label>
-      <div class="row">
-        <label for="myGoalIn" style="flex:1;min-width:140px">Savings goal (USDC)<input id="myGoalIn" inputmode="decimal" placeholder="5000"></label>
-        <label for="myIncome" style="flex:1;min-width:140px">Usual income per month<input id="myIncome" inputmode="decimal" placeholder="600"></label>
-      </div>
-      <label for="cTarget">Save into<select id="cTarget"></select></label>
-      <label for="myBackup">Backup unlock date<input id="myBackup" type="date"><span class="small muted" style="font-weight:400">Only used when you have no goal lock. A lock's own date always wins.</span></label>
-      <div class="row">
-        <label for="myFood" style="flex:1;min-width:140px">Food delivery cap<input id="myFood" inputmode="decimal" placeholder="50"></label>
-        <label for="myFun" style="flex:1;min-width:140px">Fun cap<input id="myFun" inputmode="decimal" placeholder="50"></label>
-      </div>
-      <div class="row">
-        <label for="myBtcPct" style="flex:1;min-width:140px">BTC share of buys, %<input id="myBtcPct" inputmode="decimal" placeholder="70"><span class="small muted" style="font-weight:400" id="myBtcNote"></span></label>
-        <label for="mySweepAt" style="flex:1;min-width:140px">Move to Tangem at<input id="mySweepAt" inputmode="decimal" placeholder="400"></label>
-      </div>
-      <label class="check"><input type="checkbox" id="myOn"><span>Show my goal, spending and BTC/ETH cards on the home screen</span></label>
-      <div class="row"><button class="btn small" id="notifyBtn" hidden>Remind me before my locks open</button></div>
-      <p class="small" id="notifyNote" hidden></p>
-      <p class="small muted">Your setup stays on this phone.</p>
-    </details>
+    <!-- DEPOSITS -->
+  <section id="tab-deposits" hidden>
+    <h1 class="page-title">Deposits</h1>
     <div class="card">
       <div class="section-head"><h2>Your streak</h2></div>
-      <div class="streak"><b id="streakNum">0</b><span class="muted">months in a row you saved</span></div>
+      <div class="streak"><b id="streakNum">0</b><span class="muted" id="streakLabel">months in a row</span></div>
       <div id="history"></div>
-    </div>
-    <div class="card">
-      <div class="section-head"><h2>Money lessons</h2><span class="small muted" id="lessonCount"></span></div>
-      <div id="lessons"></div>
     </div>
   </section>
 
@@ -581,29 +516,29 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
   <!-- MENU -->
   <section id="tab-menu" hidden>
     <h1 class="page-title">Menu</h1>
+    <button class="btn ghost wide" id="menuDemo">Try a demo wallet</button>
     <div class="group">
       <div class="mrow"><span class="mico" style="--g1:#7C5CFF;--g2:#4F8BFF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M15.5 14.5h2"/></svg></span><span class="mmid"><b>Wallet</b><span id="menuWallet">Not connected</span></span><button class="btn small" data-connect>Connect wallet</button></div>
       <p class="small muted mnote" id="walletLine"></p>
     </div>
     <div class="group">
       <button class="mrow" data-tab="new"><span class="mico" style="--g1:#1FC7B6;--g2:#52E08F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><span class="mmid"><b>New lock</b><span>Start a savings goal or a date lock</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="coach"><span class="mico" style="--g1:#FFB547;--g2:#FF7A59"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><span class="mmid"><b>Got paid</b><span>Split a payment, your setup, streak and lessons</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="mrow" data-tab="deposits"><span class="mico" style="--g1:#FFB547;--g2:#FF7A59"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><span class="mmid"><b>Deposits</b><span>Your savings streak and deposit history</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mrow" data-tab="badges"><span class="mico" style="--g1:#C9971C;--g2:#FFD66B"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3.5h4l2 4 2-4h4l-2.5 6.3"/></svg></span><span class="mmid"><b>Achievements</b><span>Your level and badges</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mrow" data-tab="safety"><span class="mico" style="--g1:#22B573;--g2:#45E0A6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.6v5.6c0 4.2-3 7.5-7 8.8-4-1.3-7-4.6-7-8.8V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg></span><span class="mmid"><b>Safety</b><span>How your money is protected</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <button class="mrow" data-tab="setup"><span class="mico" style="--g1:#5C6070;--g2:#8A8F9E"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span><span class="mmid"><b>Settings</b><span>Wallet help, backups, hidden locks</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
     <div class="group">
-      <div class="mrow"><span class="mico" style="--g1:#4F8BFF;--g2:#22C7E8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5s1.2-5.9 3.6-8.5z"/></svg></span><span class="mmid"><b>Language</b><span class="notr">English · العربية</span></span><div class="langswitch notr"><button data-lang="en">English</button><button data-lang="ar">العربية</button></div></div>
-    </div>
-    <div class="group">
       <a class="mrow" href="https://github.com/relive202/timevault" target="_blank" rel="noopener noreferrer"><span class="mico" style="--g1:#3A3A40;--g2:#55555C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></span><span class="mmid"><b>Source code</b><span>Open on GitHub</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a>
     </div>
-    <p class="ver">TimeVault for USDC and USDT on Arbitrum One</p>
+    <p class="ver">TimeVault for USDC and USDT0 on Arbitrum One</p>
   </section>
 
   <!-- SETTINGS -->
   <section id="tab-setup" hidden>
     <h1 class="page-title">Settings</h1>
+      <div class="row"><button class="btn small" id="notifyBtn" hidden>Remind me before my locks open</button></div>
+      <p class="small" id="notifyNote" hidden></p>
     <div class="card">
       <h2>Show in my currency</h2>
       <p class="small muted">Type today's rate and TimeVault also shows your savings in your own currency. Nothing is fetched from the internet: you choose the rate, so it is only as up to date as you keep it.</p>
@@ -619,7 +554,7 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
         <summary>How do I get USDC on Arbitrum?</summary>
         <ol class="guide">
           <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
+          <li><b>Choose USDC or USDT0 on Arbitrum One.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
           <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
           <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
           <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
@@ -628,10 +563,17 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
     </div>
     <div class="card">
       <h2>Your locks</h2>
-      <p class="small muted">Your money is kept on the blockchain, not in this app. If you lose your phone, install TimeVault again, connect the same wallet and tap <b>Find my locks</b> on the Savings screen.</p>
-      <label for="addLock">Add a lock by its address<div class="inline"><input id="addLock" class="mono" placeholder="0x…" autocomplete="off"><button class="btn ghost small" id="addLockBtn">Check &amp; add</button></div></label>
+      <p class="small muted">Find my locks checks recent wallet transactions and token transfers on Arbitrum One. For older or exchange-funded locks, keep your own copy of the address list. Backups reveal wallet activity. Keep them private.</p>
+      <label for="addLock">Lock address or creation transaction hash<div class="inline"><input id="addLock" class="mono" placeholder="0x…" autocomplete="off"><button class="btn ghost small" id="addLockBtn">Check &amp; add</button></div></label>
       <div class="row"><button class="btn ghost small" id="exportBtn">Save a backup list</button><button class="btn ghost small" id="unhideBtn">Show hidden locks</button></div>
     </div>
+    <details class="card advanced">
+      <summary><h2>Restore a backup</h2></summary>
+      <p class="small muted">Select a TimeVault JSON file or paste a copied backup. Never enter a recovery phrase. Each lock is verified before being added.</p>
+      <label>Backup file<input type="file" accept=".json,application/json" id="backupFile"></label>
+      <label>Or paste JSON<textarea id="backupText" rows="3" maxlength="2000000" autocomplete="off" spellcheck="false"></textarea></label>
+      <button class="btn" id="restoreBtn">Verify and restore</button>
+    </details>
     <details class="card advanced">
       <summary><h2>Advanced</h2></summary>
       <label for="watchAddr">View someone's savings (read-only)<div class="inline"><input id="watchAddr" class="mono" placeholder="Wallet address 0x…" autocomplete="off"><button class="btn ghost small" id="watchSave">View</button></div></label>
@@ -644,7 +586,7 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
   <!-- SAFETY -->
   <section id="tab-safety" hidden>
     <h1 class="page-title">Safety</h1>
-    <div class="status ok" id="safeOk"><span class="big-check">✓</span><div><b>All safety checks passed</b><span>This copy of the app matches the tested code.</span></div></div>
+    <div class="status ok" id="safeOk"><span class="big-check">✓</span><div><b>Contract fingerprints match</b><span>These checks cover the bundled lock code. Always verify the wallet request.</span></div></div>
     <div class="notice bad" id="selfBanner" hidden>Safety check failed. This copy of the app doesn't match the tested code. Don't use it to move money.</div>
     <div class="card">
       <h2>How your money is protected</h2>
@@ -730,13 +672,16 @@ html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right:
       <ol class="exsteps">
         <li>On the exchange, choose <b>Withdraw</b> and pick the coin <b id="exCoin">USDC</b>.</li>
         <li>Pick the network <b>Arbitrum One</b>. Not Ethereum, not Arbitrum Nova, not any other.</li>
+        <li>Compare the full token contract with <b class="mono" id="exContract"></b>. If you cannot confirm it, stop. USDC.e and bridged USDC are unsupported.
+          <label class="check"><input type="checkbox" id="exAgree" disabled><span>I checked Arbitrum One and the exact token contract.</span></label>
+        </li>
         <li>Paste this lock's address:
           <div class="addr" id="exAddr"></div>
           <p class="small" id="exOpens"></p>
           <div class="row"><button class="btn small" id="exCopy">Copy address</button><button class="btn ghost small" id="exQrBtn">Show QR code</button></div>
           <div id="exQr" hidden></div>
         </li>
-        <li>Check the coin is right. If the exchange shows the coin's contract, it must end in <b id="exContract"></b>. If it says <b>USDC.e</b> or <b>Bridged USDC</b>, stop: that coin would be stuck forever.</li>
+
         <li><b>Send a small test first</b>, like $5, and wait for it to show up here.</li>
       </ol>
       <p class="small caution">Only copy the address from this screen. Never copy it from your wallet's or exchange's history: scammers send tiny amounts from look-alike addresses so a fake one shows up there.</p>

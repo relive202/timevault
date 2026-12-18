@@ -14,65 +14,36 @@
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const short = (a) => (a ? a.slice(0, 8) + '…' + a.slice(-7) : ''); // long enough that look-alike scam addresses don't match
+  const short = (a) => a === 'Practice wallet' ? a : (a ? a.slice(0, 8) + '…' + a.slice(-7) : ''); // long enough that look-alike scam addresses don't match
   // Every supported coin uses the same number of decimals, and the screens rely on that. If a coin with other
   // decimals is ever added, money actions stop here instead of showing or sending wrong amounts.
   const DEC = TOKENS.USDC.decimals;
   const SAME_DEC = Object.values(TOKENS).every((t) => t.decimals === DEC);
   const fmt = (x) => Number(ethers.formatUnits(x, DEC));
+  const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+  const storagePrefix = DEMO ? 'timevault.practice.v1.' : 'tv3.';
+  let demoOffset = 0;
+  const nowMs = () => Date.now() + demoOffset;
   const store = {
-    get(k, d = '') { try { const v = localStorage.getItem('tv3.' + k); return v === null ? d : v; } catch { return d; } },
-    set(k, v) { try { v === '' || v == null ? localStorage.removeItem('tv3.' + k) : localStorage.setItem('tv3.' + k, v); } catch {} },
+    get(k, d = '') { try { const v = localStorage.getItem(storagePrefix + k); return v === null ? d : v; } catch { return d; } },
+    set(k, v) { try { v === '' || v == null ? localStorage.removeItem(storagePrefix + k) : localStorage.setItem(storagePrefix + k, v); } catch {} },
     json(k, d) { try { return JSON.parse(this.get(k, '')) ?? d; } catch { return d; } },
     setJson(k, v) { this.set(k, JSON.stringify(v)); },
   };
 
-  // ------------------------------------------------------------------ language: English, or Arabic written right to left
-  // The screens are written in English; in Arabic every piece of text is looked up in TV_AR (i18n_ar.js) as it appears.
-  const LANG = (() => { const v = store.get('lang'); return v === 'ar' || v === 'en' ? v : (/^ar/i.test(navigator.language || '') ? 'ar' : 'en'); })();
-  const AR = LANG === 'ar' && typeof TV_AR === 'object';
-  const NUMLOC = AR ? 'en-US' : undefined, DATELOC = AR ? 'ar-LY-u-nu-latn' : undefined;
-  const squash = (x) => x.replace(/\s+/g, ' ').trim();
-  function tr(text) { // Arabic for an English string, or null when there is none
-    if (!AR) return null;
-    const k = squash(text); if (!k) return null;
-    if (Object.prototype.hasOwnProperty.call(TV_AR.d, k)) return TV_AR.d[k];
-    for (const [re, out] of TV_AR.p) { const m = k.match(re); if (m) return out.replace(/\$(\d)/g, (_, i) => { const g = m[Number(i)] || ''; const t = tr(g); return t === null ? g : t; }); }
-    return null;
-  }
-  const T = (text) => { const t = tr(text); return t === null ? text : t; };
-  const INLINE = /^(B|STRONG|I|EM|A|BR|SPAN|CODE|SMALL)$/, SKIPTAG = /^(SCRIPT|STYLE|PRE|TEXTAREA|INPUT|SVG|svg)$/, LATIN = /[A-Za-z]/;
-  function trNode(n) {
-    if (!n) return;
-    if (n.nodeType === 3) {
-      const v = n.nodeValue; if (!LATIN.test(v) || (n.parentElement && n.parentElement.closest('.mono,.addr,.uri,.notr,script,style,pre'))) return;
-      const o = tr(v); if (o !== null && o !== squash(v)) n.nodeValue = v.match(/^\s*/)[0] + o + v.match(/\s*$/)[0]; // only real changes, so this never loops
-      return;
-    }
-    if (n.nodeType !== 1) return;
-    for (const a of ['placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v && LATIN.test(v)) { const o = tr(v); if (o !== null && o !== v) n.setAttribute(a, o); } }
-    if (SKIPTAG.test(n.tagName) || n.closest('.mono,.addr,.uri,.notr')) return;
-    if (n.children.length && LATIN.test(n.textContent) && [...n.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim()) && [...n.querySelectorAll('*')].every((c) => INLINE.test(c.tagName) && ![...c.attributes].some((x) => x.name.startsWith('data-')))) {
-      const o = tr(n.innerHTML); if (o !== null && o !== squash(n.innerHTML)) { n.innerHTML = o; return; } // a sentence with bold words or links is translated as one piece
-    }
-    for (const c of [...n.childNodes]) trNode(c);
-  }
-  if (AR) {
-    document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl';
-    trNode(document.body);
-    new MutationObserver((ms) => { for (const m of ms) trNode(m.target); })
-      .observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
-  document.documentElement.classList.remove('tr-wait');
-
-  const money = (n) => '$' + Number(n).toLocaleString(NUMLOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const num = (n, d = 2) => Number(n).toLocaleString(NUMLOC, { maximumFractionDigits: d });
-  const dateStr = (s) => new Date(Number(s) * 1000).toLocaleDateString(DATELOC, { year: 'numeric', month: 'short', day: 'numeric' });
-  const plural = (n, one, many) => (AR ? (n === 1 ? one.ar1 : n === 2 ? one.ar2 : n <= 10 ? n + ' ' + many.ar3 : n + ' ' + many.ar11) : n + ' ' + (n === 1 ? one.en : many.en));
-  const U_DAY = [{ en: 'day', ar1: 'يوم واحد', ar2: 'يومان' }, { en: 'days', ar3: 'أيام', ar11: 'يومًا' }];
-  const U_MON = [{ en: 'month', ar1: 'شهر واحد', ar2: 'شهران' }, { en: 'months', ar3: 'أشهر', ar11: 'شهرًا' }];
-  const untilStr = (ts) => { const d = (Number(ts) - Date.now() / 1000) / 86400; if (d <= 0) return AR ? 'الآن' : 'now'; if (d < 1) return AR ? 'اليوم' : 'today'; if (d < 61) return plural(Math.ceil(d), ...U_DAY); if (d < 730) return plural(Math.round(d / 30.44), ...U_MON); const y = Math.round(d / 36.5) / 10; return AR ? y + ' سنة' : y + ' years'; };
-  const dayStr = (d) => d.toLocaleDateString(DATELOC, { weekday: 'short', month: 'short', day: 'numeric' });
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const num = (n, d = 2) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d });
+  const dateStr = (s) => new Date(Number(s) * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const plural = (n, unit) => n + ' ' + unit + (n === 1 ? '' : 's');
+  const untilStr = (ts) => {
+    const days = (Number(ts) - nowMs() / 1000) / DAY;
+    if (days <= 0) return 'now';
+    if (days < 1) return 'today';
+    if (days < 61) return plural(Math.ceil(days), 'day');
+    if (days < 730) return plural(Math.round(days / 30.44), 'month');
+    return plural(Math.round(days / 36.5) / 10, 'year');
+  };
+  const dayStr = (d) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   // ------------------------------------------------------------------ startup self check (blocks money actions if it fails)
   // Running inside the Android app? (Capacitor injects window.Capacitor before this script runs.)
@@ -80,12 +51,13 @@
   const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
   if (NATIVE) document.body.classList.add('native');
 
+  const coinName = sym => sym === 'USDT' ? 'USDT0 (USDT)' : sym;
   const SELF = TV.selfCheck(ethers);
   if (!SAME_DEC) { SELF.ok = false; SELF.items.push({ label: 'all coins use the same decimals', ok: false }); }
   if (!SELF.ok) document.body.classList.add('broken');
 
   // ------------------------------------------------------------------ read-only blockchain access: 4 independent servers
-  const providers = RPCS.map((u) => {
+  const providers = DEMO ? [] : RPCS.map((u) => {
     const req = new ethers.FetchRequest(u); req.timeout = 9000;
     return new ethers.JsonRpcProvider(req, CHAIN_ID, { staticNetwork: ethers.Network.from(CHAIN_ID), cacheTimeout: -1, batchMaxCount: 1 });
   });
@@ -96,7 +68,7 @@
   let wc = null, eip = null, account = '', chainId = 0;
   const viewer = () => account || store.get('watch');
 
-  const guard = TV.makeGuard(ethers, {
+  const guard = DEMO ? null : TV.makeGuard(ethers, {
     providers, need: 2, tokens: TOKENS, chainId: CHAIN_ID, maxBaseFee: ethers.parseUnits('2', 'gwei'),
     getAccount: () => account,
     getSigner: async () => { if (!eip) throw new TV.Refused('Connect your wallet first.'); return new ethers.BrowserProvider(eip).getSigner(account); },
@@ -105,15 +77,48 @@
   });
   // A deposit whose receipt has not been seen yet. Until it settles, another deposit to the same lock is refused,
   // so a slow network can't make you lock the same money twice.
-  const pendKey = (lock) => 'pend.' + String(lock).toLowerCase();
+  const pendKey = lock => 'pend.' + lock.toLowerCase();
+  const deposits = new Set();
   async function checkPending(lock) {
-    const p = store.json(pendKey(lock), null); if (!p || !p.hash) return;
-    const rc = await main.getTransactionReceipt(p.hash).catch(() => undefined);
-    if (rc || Date.now() - (p.t || 0) > 3 * 3600 * 1000) { store.set(pendKey(lock), ''); return; } // settled, or old enough to have been dropped
-    throw new TV.Refused('Your last deposit to this lock is still on its way. Wait for it to arrive before adding more, so you don\'t lock the same money twice.');
+    const key = pendKey(lock), previous = store.json(key, null);
+    if (!previous) return;
+    const results = await Promise.allSettled(providers.map(p => p.getTransactionReceipt(previous.hash)));
+    const receipts = results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
+    if (receipts.length >= 2 && receipts.every(rc => rc.status === receipts[0].status && rc.blockHash === receipts[0].blockHash)) {
+      store.set(key, '');
+      if (receipts[0].status === 1) throw new TV.Refused('Your previous deposit was confirmed. Check the updated balance before adding more.');
+      return;
+    }
+    throw new TV.Refused('Previous deposit unresolved. Check your wallet history before retrying. Transaction ' + previous.hash);
+  }
+  async function depositOnce(lock, amount) {
+    const key = pendKey(lock);
+    if (deposits.has(key)) throw new TV.Refused('Already waiting for this deposit.');
+    deposits.add(key);
+    const submit = async () => {
+      await checkPending(lock);
+      const probe = 'probe.' + key;
+      store.set(probe, 'ok');
+      if (store.get(probe) !== 'ok') throw new TV.Refused('Device storage unavailable. Deposit stopped.');
+      store.set(probe, '');
+      const result = await guard.deposit({ lock, amount });
+      store.set(key, '');
+      return result;
+    };
+    try {
+      if (!navigator.locks?.request) return await submit();
+      return await navigator.locks.request(storagePrefix + key, { ifAvailable: true }, held => {
+        if (!held) throw new TV.Refused('A deposit is already open in another tab.');
+        return submit();
+      });
+    } finally { deposits.delete(key); }
   }
 
   function setAccount(a, c) {
+    $('backupPrompt').hidden = true;
+    $('recoveryNote').hidden = true;
+    $('backupText').value = $('backupFile').value = '';
+    ++exSeq; $('depSheet').hidden = true; exStop(); exLock = null;
     account = a ? ethers.getAddress(a) : ''; chainId = Number(c || 0);
     const p = $('netPill');
     document.querySelectorAll('[data-connect]').forEach((b) => { b.textContent = account ? 'Disconnect' : 'Connect wallet'; b.className = account ? 'btn ghost small' : b.dataset.cls; });
@@ -125,6 +130,7 @@
     refresh();
   }
   async function ensureArbitrum() {
+    if (!SELF.ok) throw new TV.Refused('Safety check failed. Do not use this copy.');
     if (!eip) throw new TV.Refused('Connect your wallet first.');
     await wakeConnection();
     const c = Number(await eip.request({ method: 'eth_chainId' }));
@@ -133,8 +139,9 @@
     catch { throw new TV.Refused('Switch your wallet to Arbitrum One, then try again.'); }
   }
   async function initWc(connectNow) {
+    if (DEMO) return;
     const projectId = store.get('wcid') || BUILT_IN_WC_ID;
-    if (!projectId) { if (connectNow) { go('setup'); document.querySelector('details.advanced').open = true; $('wcId').focus(); toast('This copy of TimeVault needs a WalletConnect Project ID. Add one under Advanced.', 8000); } return; }
+    if (!projectId) { if (connectNow) { go('setup'); $('wcId').closest('details').open = true; $('wcId').focus(); toast('This copy of TimeVault needs a WalletConnect Project ID. Add one under Advanced.', 8000); } return; }
     if (!wc) {
       const { EthereumProvider } = window['@walletconnect/ethereum-provider'];
       wc = await EthereumProvider.init({
@@ -193,6 +200,8 @@
       }[s.action];
       $('cfTitle').textContent = lines[0]; $('cfLead').textContent = lines[1];
       if (s.action === 'deposit' && s.lock) lines[3] += ' ' + opensText(s.lock);
+      if (s.lock) lines[3] += ' Arbitrum One · ' + coinName(s.lock.sym) + ' · token contract ' + TOKENS[s.lock.sym].address;
+      if (s.action === 'create') lines[3] += ' ' + opensText(s.lock);
       $('cfAddr').textContent = lines[2]; $('cfText').textContent = lines[3];
       $('confirm').hidden = false; $('cfGo').focus();
       const done = (v) => { $('confirm').hidden = true; $('cfGo').onclick = $('cfNo').onclick = null; if (v) { waiting(true); if (isTouch()) setTimeout(openWalletApp, 700); } resolve(v); };
@@ -202,8 +211,8 @@
   // When a lock opens, from its verified settings: shown before money goes in, so a lock with the wrong date or goal is noticed.
   function opensText(L) {
     return L.kind === 'goal'
-      ? T('This lock opens when it holds ' + num(fmt(L.goal), 6) + ' ' + L.sym + ', or on ' + dateStr(L.releaseTime) + ' if that comes first.')
-      : T('This lock opens on ' + dateStr(L.releaseTime) + '.');
+      ? ('This lock opens when it holds ' + num(fmt(L.goal), 6) + ' ' + L.sym + ', or on ' + dateStr(L.releaseTime) + ' if that comes first.')
+      : ('This lock opens on ' + dateStr(L.releaseTime) + '.');
   }
   // ---- waiting for the wallet: bring it to the front, offer a way out if the request never shows up
   let waitT = null, stopWait = null;
@@ -213,7 +222,7 @@
     $('wbSub').textContent = 'Your wallet app should open with the request. It can take a few seconds to show up.';
     if (on) waitT = setTimeout(() => {
       $('wbStop').hidden = false;
-      $('wbSub').textContent = 'Not showing up? Tap Open wallet and keep it open on its main screen for a few seconds. Still nothing? Tap Stop waiting and try again.';
+      $('wbSub').textContent = 'Not showing up? Tap Open wallet and keep it open on its main screen for a few seconds. Stop waiting only hides this screen. Check the wallet before retrying.';
     }, 25000);
   }
   function openWalletApp() {
@@ -234,8 +243,39 @@
   const hiddenKey = (w) => 'hidden.' + w.toLowerCase();
   const isHidden = (w, a) => store.json(hiddenKey(w), []).includes(a.toLowerCase());
   // finished = empty AND (its date has passed OR money went in before, i.e. it was withdrawn)
-  const isFinished = (l) => l.balance === 0n && (Date.now() / 1000 >= l.releaseTime || !!(history && history.some((h) => h.to === l.addr)));
-  const addLock = (w, entry) => { const l = getList(w).filter((x) => x.addr.toLowerCase() !== entry.addr.toLowerCase()); l.push(entry); store.setJson(listKey(w), l); };
+  const isFinished = (l) => l.balance === 0n && (nowMs() / 1000 >= l.releaseTime || !!(history && history.some((h) => h.to === l.addr)));
+  const backupKey = w => 'recovery.' + w.toLowerCase();
+  function saveIndex(w, entries) {
+    const addresses = [...new Set([...store.json(backupKey(w), []), ...entries.map(e => e.addr)])];
+    store.setJson(backupKey(w), addresses);
+    const saved = new Set(store.json(backupKey(w), []));
+    return addresses.every(a => saved.has(a));
+  }
+  function addLock(w, entry) {
+    const list = getList(w);
+    const existing = list.find(x => x.addr.toLowerCase() === entry.addr.toLowerCase());
+    if (existing) Object.assign(existing, entry);
+    else list.push(entry);
+    const saved = saveIndex(w, list);
+    store.setJson(listKey(w), list);
+    if (!saved || !getList(w).some(x => x.addr === entry.addr))
+      throw new Error('Could not save this lock. Record its address before depositing: ' + entry.addr);
+  }
+  function exportBackup(who) {
+    const entries = getList(who);
+    const addresses = [...new Set([...store.json(backupKey(who), []), ...entries.map(e => e.addr)])];
+    if (!addresses.length) return toast('No saved locks for this wallet.');
+    const locks = addresses.map(address => {
+      const entry = entries.find(e => e.addr === address);
+      const l = LOCKS.find(l => l.addr === address && l.beneficiary === who);
+      return { address, name: entry?.name, type: l?.kind, coin: l?.sym,
+        goal: l?.kind === 'goal' ? ethers.formatUnits(l.goal, 6) : undefined,
+        unlock: l ? new Date(l.releaseTime * 1000).toISOString() : undefined };
+    });
+    const data = { app: 'TimeVault', wallet: who, network: 'Arbitrum One', exported: new Date().toISOString(), locks };
+    return download('timevault-backup.json', JSON.stringify(data, null, 2), 'application/json');
+  }
+
   const verified = new Map();   // addr -> verified lock info (this session)
   const rejected = new Map();   // addr -> reason
 
@@ -246,7 +286,7 @@
   const serL = (L) => ({ ...L, goal: big(L.goal), balance: big(L.balance) });
   const deL = (o) => ({ ...o, goal: unbig(o.goal), balance: unbig(o.balance) });
   async function verifyCached(addr, who) {
-    if (verified.has(addr)) return verified.get(addr);
+    if (verified.get(addr)?.beneficiary === ethers.getAddress(who)) return verified.get(addr);
     const saved = store.json('v.' + addr.toLowerCase(), null);
     if (saved && saved.addr === addr && saved.beneficiary === ethers.getAddress(who)) { const L = deL(saved); verified.set(addr, L); return L; }
     const L = await TV.verifyLock(ethers, verifyCfg, addr, { beneficiary: who });
@@ -258,12 +298,15 @@
   const cacheKey = (w) => 'cache.' + w.toLowerCase();
   function setUpdating(on) { $('upd').hidden = !on; }
   async function refresh() {
+    if (DEMO) return demoRefresh();
     const who = viewer();
     renderSelf();
-    if (!who) { LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
+    if (!who) { historyLoaded = false; history = null; historyFor = ''; renderHistory(); LOCKS = []; WALLET = {}; shownFor = ''; render(); return; }
     const seq = ++refreshSeq;
     if (shownFor !== who) { // first look at this wallet: show the last known numbers right away
-      shownFor = who; loadedOnce = false;
+      shownFor = who; loadedOnce = false; lastSig = '';
+      history = null; historyFor = ''; historyLoaded = historyFailed = false;
+      if (getList(who).length) saveIndex(who, getList(who));
       const c = store.json(cacheKey(who), null);
       if (c) { WALLET = Object.fromEntries(Object.entries(c.w || {}).map(([k, v]) => [k, BigInt(v)])); LOCKS = (c.l || []).map(deL); }
       else { WALLET = {}; LOCKS = []; }
@@ -291,16 +334,17 @@
     loadedOnce = true;
     store.setJson(cacheKey(who), { w: Object.fromEntries(Object.entries(WALLET).map(([k, v]) => [k, String(v)])), l: LOCKS.map(serL), t: Date.now() });
     setUpdating(false);
-    const sig = LOCKS.map((l) => l.addr + l.balance + l.name).sort().join() + '|' + Object.values(WALLET).join();
-    if (sig !== lastSig) { lastSig = sig; render(); remindersChanged(); } else renderToday();
+    const sig = LOCKS.map((l) => l.addr + l.balance + l.name + lockState(l).label).sort().join() + '|' + Object.values(WALLET).join();
+    if (sig !== lastSig) { lastSig = sig; render(); remindersChanged(); }
     loadHistory();
   }
 
   // ------------------------------------------------------------------ screens
-  const TABS = ['home', 'new', 'coach', 'setup', 'safety', 'menu', 'lock', 'badges'];
+  const TABS = ['home', 'new', 'deposits', 'setup', 'safety', 'menu', 'lock', 'badges'];
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
   let page = 'home', depth = 0;
   function show(t) {
+    if (DEMO && ['setup', 'safety'].includes(t)) t = 'home';
     TABS.forEach((x) => { $('tab-' + x).hidden = x !== t; });
     page = t; document.body.dataset.page = t; window.scrollTo(0, 0); onScroll();
     if (t === 'badges') renderBadges();
@@ -320,28 +364,20 @@
   function toast(m, ms = 5000) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
 
   function render() {
-    const now = Date.now() / 1000;
     const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0);
     countTo($('totalLocked'), total);
     $('homeMain').classList.toggle('loading', !loadedOnce && !LOCKS.length);
-    const active = LOCKS.filter((l) => !isFinished(l));
-    $('lockCount').textContent = String(active.length);
-    const goal = LOCKS.find((l) => l.kind === 'goal' && now < l.releaseTime && l.balance < l.goal);
-    const gp = goal ? Math.min(100, Math.floor(100 * fmt(goal.balance) / fmt(goal.goal))) : (LOCKS.some((l) => l.kind === 'goal' && l.balance >= l.goal && l.balance > 0n) ? 100 : 0);
-    $('nextMilestone').textContent = goal ? (goal.name || money(fmt(goal.goal))) : '—';
-    $('dialPct').textContent = gp + '%';
-    $('dialCap').textContent = goal ? 'of ' + money(fmt(goal.goal)).replace('.00', '') : (gp === 100 ? 'goal reached' : 'no goal yet');
-    $('dialFill').style.strokeDashoffset = String(251.33 * (1 - gp / 100));
+    const available = LOCKS.filter(l => lockState(l).ready).reduce((sum, l) => sum + l.balance, 0n);
+    $('available').hidden = !available;
+    $('available').textContent = 'Ready to withdraw' + ' · ' + money(fmt(available));
     $('walletTotal').textContent = WALLET.USDC !== undefined ? money(fmt(WALLET.USDC) + fmt(WALLET.USDT)) : '—';
     $('walletLine').textContent = WALLET.USDC !== undefined
       ? num(fmt(WALLET.USDC)) + ' USDC · ' + num(fmt(WALLET.USDT)) + ' USDT · ' + Number(ethers.formatEther(WALLET.ETH)).toFixed(5) + ' ETH for fees'
       : (viewer() ? 'Loading balances…' : '');
     $('menuWallet').textContent = viewer() ? short(viewer()) + (account ? '' : ' (view only)') : 'Not connected';
     $('gasHint').hidden = !(WALLET.ETH !== undefined && WALLET.ETH < ethers.parseEther('0.0002'));
-    for (const o of $('lkToken').options) o.textContent = o.value + (WALLET[o.value] !== undefined ? ' (you have ' + num(fmt(WALLET[o.value])) + ')' : '');
-    renderLocks(); renderToday(); renderCoach(); updateSummary(); checkMilestones(); renderFun(); renderMine();
-    const tgt = $('cTarget'); const cur = store.get('plan.target');
-    tgt.innerHTML = '<option value="">Pick automatically</option>' + LOCKS.filter((l) => l.kind === 'goal').map((l) => '<option value="' + l.addr + '"' + (l.addr === cur ? ' selected' : '') + '>' + esc((l.name ? l.name + ' · ' : '') + num(fmt(l.goal)) + ' ' + l.sym + ' goal · ' + short(l.addr)) + '</option>').join('');
+    for (const o of $('lkToken').options) o.textContent = coinName(o.value) + (WALLET[o.value] !== undefined ? ' (you have ' + num(fmt(WALLET[o.value])) + ')' : '');
+    renderLocks(); updateSummary(); checkMilestones(); renderSavings();
   }
 
   // ------------------------------------------------------------------ milestone celebrations (25 / 50 / 75 / 100 % of a goal)
@@ -382,7 +418,7 @@
   }
 
   function lockState(l) {
-    const now = Date.now() / 1000, timeUp = now >= l.releaseTime, goalHit = l.kind === 'goal' && l.balance >= l.goal, empty = l.balance === 0n;
+    const now = nowMs() / 1000, timeUp = now >= l.releaseTime, goalHit = l.kind === 'goal' && l.balance >= l.goal, empty = l.balance === 0n;
     const ready = !empty && (timeUp || goalHit);
     let label, cls;
     if (l.kind === 'goal') {
@@ -412,7 +448,7 @@
     if (!who) { box.innerHTML = '<div class="empty">Connect your wallet to see your savings.</div>'; return; }
     if (!loadedOnce && !LOCKS.length && getList(who).length) { box.innerHTML = '<div class="group"><div class="pot-row skel"></div><div class="pot-row skel"></div></div>'; return; }
     const rej = [...rejected.entries()];
-    const now = Date.now() / 1000;
+    const now = nowMs() / 1000;
     const finished = LOCKS.filter(isFinished), active = LOCKS.filter((l) => !isFinished(l));
     let html = '';
     if (!LOCKS.length) html = '<div class="empty"><b>No locks yet.</b><br>Tap <b>New lock</b> above to start saving.</div>';
@@ -423,7 +459,8 @@
         '<span class="pot-mid"><b>' + lockName(l) + '</b><span class="' + s.cls + '">' + s.label + '</span></span>' +
         '<span class="pot-end"><b>' + money(fmt(l.balance)) + '</b><span>' + (g ? 'of ' + money(fmt(l.goal)).replace(/\.00$/, '') : l.sym) + '</span></span></button>';
     }).join('') + '</div>';
-    if (finished.length) html += '<details class="rejected"><summary>Finished (' + finished.length + ')</summary>' + finished.map((l) => '<div class="small">' + esc(l.name || (l.kind === 'goal' ? num(fmt(l.goal)) + ' ' + l.sym + ' goal' : l.sym + ' lock')) + ': ' + (now >= l.releaseTime ? 'ended ' + dateStr(l.releaseTime) : 'withdrawn') + ', nothing left inside. <a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">View</a> · <a href="#" data-hide="' + l.addr + '">Hide</a></div>').join('') + '</details>';
+    if (DEMO && finished.length) html += '<div class="small muted">Finished locks · ' + finished.length + '</div>';
+    if (!DEMO && finished.length) html += '<details class="rejected"><summary>Finished (' + finished.length + ')</summary>' + finished.map((l) => '<div class="small">' + esc(l.name || (l.kind === 'goal' ? num(fmt(l.goal)) + ' ' + l.sym + ' goal' : l.sym + ' lock')) + ': ' + (now >= l.releaseTime ? 'ended ' + dateStr(l.releaseTime) : 'withdrawn') + ', nothing left inside. <a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">View</a> · <a href="#" data-hide="' + l.addr + '">Hide</a></div>').join('') + '</details>';
     if (rej.length) html += '<details class="rejected"><summary>' + rej.length + ' address' + (rej.length > 1 ? 'es' : '') + ' hidden: not a genuine TimeVault lock for this wallet</summary>' + rej.map(([a, why]) => '<div class="small"><span class="mono">' + esc(a) + '</span><br>' + esc(why) + '</div>').join('') + '</details>';
     const finOpen = !!box.querySelector('details.rejected[open]');
     box.innerHTML = html;
@@ -442,12 +479,12 @@
   const ACT_ADD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
   const ACT_EX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h13l-4-4M20 14H7l4 4"/></svg>';
   const ACT_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
-  const ACT_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>';
+
   function renderLockView() {
     const v = $('lockView'); const l = LOCKS.find((x) => x.addr === viewAddr);
     if (!l) { v.innerHTML = '<div class="empty">This lock is no longer in your list.</div>'; return; }
     const detOpen = !!v.querySelector('details[open]');
-    const s = lockState(l), g = l.kind === 'goal', now = Date.now() / 1000;
+    const s = lockState(l), g = l.kind === 'goal', now = nowMs() / 1000;
     const pct = g ? Math.min(100, 100 * fmt(l.balance) / fmt(l.goal)) : Math.min(100, Math.max(0, l.created ? (now - l.created) / (l.releaseTime - l.created) * 100 : (s.timeUp ? 100 : 0)));
     const mine = account && account === l.beneficiary;
     const row = (k, val) => '<div class="irow"><span>' + k + '</span><b>' + val + '</b></div>';
@@ -463,17 +500,17 @@
       '<div class="group">' +
         (g ? row('Opens at', num(fmt(l.goal)) + ' ' + l.sym) + row('Backup date', dateStr(l.releaseTime)) : row('Opens on', dateStr(l.releaseTime))) +
         row('Pays out to', '<span class="mono">' + short(l.beneficiary) + '</span>' + (mine ? ' (you)' : '')) +
-        row('Coin', l.sym + ' on Arbitrum One') +
-        row('Safety check', '<span class="ok-text">✓ Genuine lock</span>') +
+        row('Coin', coinName(l.sym) + (DEMO ? ' · demo' : ' on Arbitrum One')) +
+        row('Verification', DEMO ? 'Simulation only' : 'Rechecked before signing') +
       '</div>' +
       '<details class="group pad"><summary>Lock address and details</summary><p class="small caution">Only ever send ' + l.sym + ' on the Arbitrum One network to this address, using Add money. Any other coin or network sent here is lost forever.</p><div class="mono small">Lock ' + l.addr + '<br>Coin ' + l.token + '<br>Pays to ' + l.beneficiary + '<br>Contract ' + (g ? 'GoalTimelock' : 'TokenTimelock (OpenZeppelin)') + '<br><a href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">Open on Arbiscan</a></div>' + (l.balance === 0n ? '<button class="btn ghost small" data-hide="' + l.addr + '" style="margin-top:10px">Hide this lock</button>' : '') + '</details>';
-    if (detOpen) v.querySelector('details').open = true;
+    if (DEMO) v.querySelector('details')?.remove();
+    else if (detOpen) v.querySelector('details').open = true;
     const acts = $('lvActs');
     const act = (icon, label, fn) => { const b = document.createElement('button'); b.innerHTML = '<span class="qi">' + icon + '</span><span class="lbl">' + label + '</span>'; b.onclick = () => fn(b); acts.appendChild(b); };
-    if (mine && !s.timeUp) act(ACT_ADD, 'Add money', () => openDeposit(l));
-    if (mine && !s.timeUp) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
-    if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
-    act(ACT_COPY, 'Copy address', async () => { try { await navigator.clipboard.writeText(l.addr); toast('Lock address copied. Only send ' + l.sym + ' on Arbitrum One to it.', 7000); } catch { toast('Open "Lock address and details" to copy it.'); } });
+    if (mine && !s.timeUp && !s.goalHit) act(ACT_ADD, 'Add money', () => openDeposit(l));
+    if (!DEMO && mine && !s.timeUp && !s.goalHit) act(ACT_EX, 'From exchange', () => { openDeposit(l); depTab(true); });
+    if (mine && s.ready) act(ACT_OUT, 'Withdraw', (b) => DEMO ? demoWithdraw(l) : run(b, async () => { await ensureArbitrum(); await guard.release({ lock: l.addr }); toast('Done! The money is back in your wallet.'); }));
     acts.style.gridTemplateColumns = 'repeat(' + acts.children.length + ', 1fr)';
     bindHide(v);
     v.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { store.set('range', b.dataset.range); renderCharts(); }));
@@ -481,17 +518,24 @@
   }
 
 
+  let actionPending = false;
   async function run(btn, fn) {
+    if (actionPending) return toast('A wallet request is still pending. Check your wallet first.');
+    actionPending = true;
     const lbl = btn.querySelector('.lbl') || btn; const t = lbl.textContent; btn.disabled = true; lbl.textContent = 'Working…';
     const stopped = new Promise((_, rej) => { stopWait = () => rej(new TV.Refused('Stopped waiting. If you still approve it in your wallet, it can go through, so check your savings before trying again.')); });
-    try { await Promise.race([fn(), stopped]); } catch (e) { toast(nice(e), 10000); } finally { stopWait = null; waiting(false); btn.disabled = false; lbl.textContent = t; historyAt = 0; lastSig = ''; refresh(); }
+    const action = Promise.resolve().then(fn).finally(() => {
+      actionPending = false;
+      if (!stopWait) { historyAt = 0; lastSig = ''; refresh(); }
+    });
+    try { await Promise.race([action, stopped]); } catch (e) { toast(nice(e), 10000); } finally { stopWait = null; waiting(false); btn.disabled = false; lbl.textContent = t; historyAt = 0; lastSig = ''; refresh(); }
   }
 
   // ------------------------------------------------------------------ deposit sheet
   let depLock = null;
-  function openDeposit(l, amount) {
+  function openDeposit(l) {
     depLock = l; $('depTitle').textContent = 'Add money to ' + (l.name || (l.kind === 'goal' ? 'your ' + num(fmt(l.goal)) + ' ' + l.sym + ' goal' : 'your lock'));
-    $('depAmount').value = amount || ''; $('depBal').textContent = WALLET[l.sym] !== undefined ? 'You have ' + num(fmt(WALLET[l.sym]), 6) + ' ' + l.sym + ' in your wallet.' : '';
+    $('depAmount').value = ''; $('depBal').textContent = WALLET[l.sym] !== undefined ? 'You have ' + num(fmt(WALLET[l.sym]), 6) + ' ' + l.sym + ' in your wallet.' : '';
     exShow(null); exBase = null; exStop();
     depTab(false); $('depSheet').hidden = false;
   }
@@ -502,22 +546,35 @@
   let exBase = null, exTimer = null, exLock = null, exSeq = 0;
   function exShow(L) {
     exLock = L;
-    $('exCopy').disabled = $('exQrBtn').disabled = !L; $('exQr').hidden = true; $('exQr').innerHTML = '';
-    $('exAddr').textContent = L ? L.addr : T('Checking this lock on the blockchain…');
-    $('exCoin').textContent = L ? L.sym : depLock.sym;
-    $('exContract').textContent = L ? '\u2026' + L.token.slice(-4) + ' (full: ' + L.token + ')' : '';
+    $('exAgree').checked = false;
+    $('exAgree').disabled = !L;
+    $('exCopy').disabled = $('exQrBtn').disabled = true; $('exQr').hidden = true; $('exQr').innerHTML = '';
+    $('exAddr').textContent = L ? 'Confirm the network and token to reveal the address.' : 'Checking this lock on the blockchain…';
+    $('exCoin').textContent = coinName(L ? L.sym : depLock.sym);
+    $('exContract').textContent = L ? L.token : '';
     $('exOpens').textContent = L ? opensText(L) : '';
   }
+  $('exAgree').onchange = () => {
+    const ok = $('exAgree').checked && exLock && exLock.beneficiary === account;
+    $('exAddr').textContent = ok ? exLock.addr : 'Confirm the network and token to reveal the address.';
+    $('exCopy').disabled = $('exQrBtn').disabled = !ok;
+    $('exQr').hidden = true;
+  };
   async function exVerify() {
     const seq = ++exSeq, want = depLock && depLock.addr; exShow(null);
     try {
-      if (!account) throw new TV.Refused('Connect your wallet first.');
+      if (!SELF.ok || !account) throw new TV.Refused('Check the app and wallet first.');
       const L = await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, want, { beneficiary: account });
       if (seq !== exSeq || !depLock || depLock.addr !== want) return;
-      exShow(L);
+      if (L.beneficiary !== account || L.sym !== depLock.sym) throw new TV.Refused('Wallet or token changed.');
+      await TV.verifyToken(ethers, { providers, need: 3, chainId: CHAIN_ID, tokens: TOKENS }, L.sym);
+      const [balance, block] = await Promise.all([new ethers.Contract(L.token, ERC20, main).balanceOf(L.addr), main.getBlock('latest')]);
+      if (block.timestamp >= L.releaseTime || (L.kind === 'goal' && balance >= L.goal)) throw new TV.Refused('Lock already open. Create a new lock.');
+      if (seq !== exSeq || account !== L.beneficiary) return;
+      exBase = balance; exShow(L);
     } catch (e) {
       if (seq !== exSeq) return;
-      $('exAddr').textContent = T('Could not double-check this lock, so its address is hidden. Try again in a minute.') + ' ' + nice(e);
+      $('exAddr').textContent = 'Could not double-check this lock, so its address is hidden. Try again in a minute.' + ' ' + nice(e);
     }
   }
   function exStop() { clearInterval(exTimer); exTimer = null; $('exWatch').className = 'exwatch'; $('exWatch').textContent = 'Waiting for money to arrive\u2026'; }
@@ -525,7 +582,12 @@
     if (!depLock || $('depSheet').hidden) return exStop();
     try {
       if (!exLock) return; // nothing to watch until the lock has passed its fresh check
-      const b = await new ethers.Contract(exLock.token, ERC20, main).balanceOf(exLock.addr);
+      const current = exLock;
+      const b = await new ethers.Contract(current.token, ERC20, main).balanceOf(current.addr);
+      if (current !== exLock) return;
+      if (Date.now() / 1000 >= current.releaseTime || (current.kind === 'goal' && b >= current.goal)) {
+        exStop(); exShow(null); $('exAddr').textContent = 'Lock open. Do not send more.'; refresh(); return;
+      }
       if (exBase === null) exBase = b;
       else if (b > exBase) { $('exWatch').className = 'exwatch got'; $('exWatch').textContent = 'Arrived: +' + num(fmt(b - exBase), 6) + ' ' + exLock.sym + '. It is locked now.'; history = null; }
     } catch {}
@@ -533,28 +595,28 @@
   function depTab(ex) {
     $('depTabWallet').setAttribute('aria-selected', String(!ex)); $('depTabEx').setAttribute('aria-selected', String(ex));
     $('depWallet').hidden = ex; $('depEx').hidden = !ex;
-    if (ex && !exLock) exVerify();
-    if (ex && !exTimer) { exPoll(); exTimer = setInterval(exPoll, 8000); } else if (!ex) exStop();
+    if (ex) exVerify();
+    if (ex && !exTimer) { exPoll(); exTimer = setInterval(exPoll, 8000); }
+    if (!ex) { ++exSeq; exLock = null; exStop(); }
     if (!ex) $('depAmount').focus();
   }
   $('depTabWallet').addEventListener('click', () => depTab(false));
   $('depTabEx').addEventListener('click', () => depTab(true));
   $('exCopy').addEventListener('click', async () => { if (!exLock) return; try { await navigator.clipboard.writeText(exLock.addr); toast('Lock address copied. Pick ' + depLock.sym + ' on the Arbitrum One network.', 8000); } catch { toast('Select the address and copy it.'); } });
   $('exQrBtn').addEventListener('click', () => { if (!exLock) return; try { const q = qrcode(0, 'M'); q.addData(exLock.addr); q.make(); $('exQr').innerHTML = q.createImgTag(4, 8); $('exQr').hidden = false; } catch { toast('QR code not available. Use Copy address.'); } });
-  const closeDep = () => { $('depSheet').hidden = true; exStop(); if ($('exWatch').classList.contains('got')) refresh(); };
-  $('exClose').addEventListener('click', () => { $('depSheet').hidden = true; exStop(); refresh(); });
+  const closeDep = () => { const arrived = $('exWatch').classList.contains('got'); ++exSeq; exLock = null; $('depSheet').hidden = true; exStop(); if (arrived) refresh(); };
+  $('exClose').addEventListener('click', () => { ++exSeq; exLock = null; $('depSheet').hidden = true; exStop(); refresh(); });
   $('depClose').addEventListener('click', closeDep);
   $('depMax').addEventListener('click', () => { if (depLock && WALLET[depLock.sym] !== undefined) $('depAmount').value = ethers.formatUnits(WALLET[depLock.sym], TOKENS[depLock.sym].decimals); });
   $('depGo').addEventListener('click', () => {
     const l = depLock; const raw = $('depAmount').value.trim();
     let amt; try { amt = ethers.parseUnits(raw || '0', TOKENS[l.sym].decimals); } catch { return toast('Enter an amount like 25 or 25.50'); }
     if (amt <= 0n) return toast('Enter an amount.');
+    if (DEMO) return demoDeposit(l, amt);
     $('depSheet').hidden = true; // close this sheet first so the confirm screen is visible on top
     run($('depGo'), async () => {
       await ensureArbitrum();
-      await checkPending(l.addr);
-      const after = await guard.deposit({ lock: l.addr, amount: amt });
-      store.set(pendKey(l.addr), '');
+      const after = await depositOnce(l.addr, amt);
       toast(after.kind === 'goal' && after.balance >= after.goal ? 'Goal reached! You can withdraw it now.' : 'Added ' + raw + ' ' + l.sym + '. Nice work!');
       history = null;
     });
@@ -563,8 +625,8 @@
   // ------------------------------------------------------------------ new lock
   const lockType = () => ($('typeGoal').checked ? 'goal' : 'date');
   function setDate(d) { $('lkDate').value = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); updateSummary(); }
-  document.querySelectorAll('[data-months]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setMonth(d.getMonth() + Number(b.dataset.months)); setDate(d); }));
-  document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() + Number(b.dataset.days)); setDate(d); }));
+  document.querySelectorAll('[data-months]').forEach((b) => b.addEventListener('click', () => { const d = new Date(nowMs()); d.setMonth(d.getMonth() + Number(b.dataset.months)); setDate(d); }));
+  document.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => { const d = new Date(nowMs()); d.setDate(d.getDate() + Number(b.dataset.days)); setDate(d); }));
   document.querySelectorAll('[data-goal]').forEach((b) => b.addEventListener('click', () => { $('lkGoal').value = b.dataset.goal; updateSummary(); }));
   ['typeGoal', 'typeDate'].forEach((id) => $(id).addEventListener('change', applyType));
   ['lkName', 'lkToken', 'lkAmount', 'lkDate', 'lkAgree', 'lkGoal'].forEach((id) => $(id).addEventListener('input', updateSummary));
@@ -573,12 +635,12 @@
     const g = lockType() === 'goal';
     $('goalField').hidden = !g; $('amountLabel').textContent = g ? 'Add money now (optional)' : 'How much to lock';
     $('dateLabel').textContent = g ? 'Backup date' : 'Unlock date'; $('dateHint').hidden = !g;
-    if (!$('lkDate').value) { const d = new Date(); d.setMonth(d.getMonth() + (g ? 24 : 6)); setDate(d); }
+    if (!$('lkDate').value) { const d = new Date(nowMs()); d.setMonth(d.getMonth() + (g ? 24 : 6)); setDate(d); }
     updateSummary();
   }
   function unlockTs() {
     const v = $('lkDate').value; if (!v) return 0;
-    const [y, mo, d] = v.split('-').map(Number); const n = new Date();
+    const [y, mo, d] = v.split('-').map(Number); const n = new Date(nowMs());
     return Math.floor(new Date(y, mo - 1, d, n.getHours(), n.getMinutes() + 5, 0).getTime() / 1000);
   }
   function parse6(v) { try { return v.trim() ? ethers.parseUnits(v.trim(), DEC) : 0n; } catch { return null; } }
@@ -587,7 +649,7 @@
     const amt = parse6($('lkAmount').value), goal = parse6($('lkGoal').value), ts = unlockTs();
     const bal = WALLET[sym];
     $('lkBal').textContent = bal !== undefined ? 'You have ' + num(fmt(bal), 6) + ' ' + sym + ' in your wallet.' : '';
-    const days = ts ? (ts - Date.now() / 1000) / DAY : 0;
+    const days = ts ? (ts - nowMs() / 1000) / DAY : 0;
     const warn = [], todo = [], caution = [];
     if (amt === null) warn.push('Enter the amount as a number, like 25 or 25.50.');
     if (g && goal === null) warn.push('Enter your goal as a number, like 1000.');
@@ -598,6 +660,7 @@
     if (bal !== undefined && amt && amt > bal) warn.push('That is more ' + sym + ' than you have in your wallet.');
     else if (bal !== undefined && amt && amt * 10n > bal * 8n) caution.push('You are locking most of your ' + sym + '. Keep enough outside for the next month or two.');
     if (g && goal && amt && amt >= goal) warn.push('This amount already reaches your goal, so the lock would open straight away. Pick a bigger goal.');
+    if ((amt !== null && amt < 0n) || (g && goal !== null && goal < 0n)) warn.push('Use positive amounts.');
     if (!account) todo.push('Connect your wallet (button at the top).');
     if (!SELF.ok) warn.push('Safety check failed. Do not use this copy of the app.');
     const ok = !warn.length && !todo.length && ts && $('lkAgree').checked;
@@ -621,6 +684,7 @@
     const g = lockType() === 'goal', sym = $('lkToken').value;
     const amt = parse6($('lkAmount').value) || 0n, goal = g ? parse6($('lkGoal').value) : undefined, ts = unlockTs();
     const name = $('lkName').value.trim().slice(0, 40);
+    if (DEMO) return demoCreate(g ? 'goal' : 'date', sym, goal, amt, ts, name);
     $('lkSteps').hidden = false; [1, 2, 3].forEach((n) => step(n, ''));
     $('st3').textContent = amt > 0n ? 'Add ' + num(fmt(amt), 6) + ' ' + sym + ' to the lock (approve in your wallet)' : 'No money added yet. Use Add money on the Savings screen any time.';
     run($('lkGo'), async () => {
@@ -628,335 +692,209 @@
       const startBlock = await main.getBlockNumber().catch(() => 0);
       step(1, 'doing');
       const L = await guard.create({ kind: g ? 'goal' : 'date', sym, releaseTime: ts, goal, firstDeposit: g && amt > 0n ? amt : undefined, onStep: (s) => { if (s === 'verify') { step(1, 'done'); step(2, 'doing'); waiting(false); } } });
-      addLock(account, { addr: L.addr, created: Math.floor(Date.now() / 1000), block: startBlock, name }); store.set('ms.' + L.addr.toLowerCase(), '0');
+      addLock(L.beneficiary, { addr: L.addr, created: Math.floor(Date.now() / 1000), block: startBlock, name }); store.set('ms.' + L.addr.toLowerCase(), '0');
       verified.set(L.addr, L); step(2, 'done');
-      if (amt > 0n) { step(3, 'doing'); await guard.deposit({ lock: L.addr, amount: amt }); store.set(pendKey(L.addr), ''); }
+      if (account !== L.beneficiary) throw new TV.Refused('Wallet changed. No deposit started.');
+      $('backupPrompt').hidden = false;
+      if (!NATIVE) { try { await exportBackup(account); } catch { toast('Save a backup from Settings.'); } }
+      if (amt > 0n) { step(3, 'doing'); await depositOnce(L.addr, amt); }
       step(3, 'done');
       toast(g ? 'Your savings goal is ready!' : 'Locked until ' + dateStr(ts) + '.', 8000);
       $('lkAmount').value = ''; $('lkAgree').checked = false; $('lkName').value = '';
-      if (g && !store.get('plan.target')) store.set('plan.target', L.addr);
       go('home');
     });
   });
 
-  // ------------------------------------------------------------------ find my locks (deposit history from this wallet)
+  // ------------------------------------------------------------------ lock recovery
   async function getLogsRetry(q) { // try each server in turn; a missing answer must not look like "no deposits"
     let last;
     for (const pv of providers) { try { return await pv.send('eth_getLogs', [q]); } catch (e) { last = e; } }
     throw last;
   }
-  async function transferLogs(from, toList, windows, progress, onlyToken) {
-    const head = await main.getBlockNumber(); const WIN = 9_900_000; const out = [];
-    const topic0 = ethers.id('Transfer(address,address,uint256)'), fromT = from ? ethers.zeroPadValue(from, 32) : null;
-    const toT = toList ? toList.map((a) => ethers.zeroPadValue(a, 32)) : null;
-    for (let w = 0; w < windows; w++) {
-      const to = head - w * WIN, fromB = Math.max(0, to - WIN + 1); if (to <= 0) break;
-      for (const t of Object.values(TOKENS)) {
-        if (onlyToken && t.address.toLowerCase() !== onlyToken.toLowerCase()) continue;
-        const q = { address: t.address, topics: toT ? [topic0, fromT, toT] : [topic0, fromT], fromBlock: ethers.toQuantity(fromB), toBlock: ethers.toQuantity(to) };
-        const logs = onlyToken ? await getLogsRetry(q) : await main.send('eth_getLogs', [q]).catch(() => []);
-        out.push(...logs);
-      }
-      if (progress) $('findBtn').querySelector('.lbl').textContent = 'Searching ' + Math.round((w + 1) / windows * 100) + '%…';
+  // Recovery reads are hints only. Verify the actual code and beneficiary before saving.
+  async function readRpc(method, params) {
+    for (const p of providers) {
+      try {
+        const result = await p.send(method, params);
+        if (result != null) return result;
+      } catch {}
     }
-    return out;
+    throw new Error('Arbitrum history is unavailable.');
+  }
+
+  function deploymentAddress(tx, who) {
+    if (tx.from?.toLowerCase() !== who.toLowerCase() ||
+        tx.to?.toLowerCase() !== TV.DEPLOYER.toLowerCase()) return;
+    const data = tx.input || tx.data;
+    if (!ethers.isHexString(data) || data.length < 68) return;
+    const init = '0x' + data.slice(66);
+    if (!Object.values(TV.CONTRACTS).some(c => init.toLowerCase().startsWith(c.creation.toLowerCase()))) return;
+    return ethers.getCreate2Address(TV.DEPLOYER, data.slice(0, 66), ethers.keccak256(init));
+  }
+
+  // Locate recent outgoing transactions by the blocks where the wallet nonce changed.
+  // A bounded scan avoids an unbounded history download for heavily used wallets.
+  async function findDeployments(who, candidates, progress) {
+    const head = Number(await readRpc('eth_blockNumber', []));
+    const counts = new Map();
+    async function count(block) {
+      if (!counts.has(block)) {
+        const n = Number(await readRpc('eth_getTransactionCount', [who, ethers.toQuantity(block)]));
+        if (!Number.isSafeInteger(n) || n < 0) throw new Error('Invalid transaction count.');
+        counts.set(block, n);
+      }
+      return counts.get(block);
+    }
+    let high = head, remaining = await count(head);
+    const total = remaining;
+    while (remaining && total - remaining < 12) {
+      if (who !== viewer()) throw new Error('Wallet changed.');
+      progress(total - remaining);
+      let low = 0;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (await count(mid) >= remaining) high = mid;
+        else low = mid + 1;
+      }
+      const block = await readRpc('eth_getBlockByNumber', [ethers.toQuantity(high), true]);
+      let earliest = remaining;
+      for (const tx of block.transactions) {
+        if (tx.from?.toLowerCase() !== who.toLowerCase()) continue;
+        earliest = Math.min(earliest, Number(tx.nonce));
+        const addr = deploymentAddress(tx, who);
+        if (addr) candidates.add(addr);
+      }
+      if (!Number.isSafeInteger(earliest) || earliest < 0 || earliest >= remaining) throw new Error('Incomplete history.');
+      remaining = earliest;
+      high--;
+    }
+    return remaining === 0;
+  }
+
+  async function restoreAddresses(who, addresses, names = new Map()) {
+    let added = 0, skipped = 0;
+    for (const addr of addresses) {
+      if (viewer() !== who) throw new Error('Wallet changed. Search again.');
+      try {
+        const L = await TV.verifyLock(ethers, verifyCfg, addr, { beneficiary: who });
+        if (viewer() !== who) throw new Error('Wallet changed.');
+        verified.set(L.addr, L);
+        const name = names.get(L.addr);
+        addLock(who, name && !getList(who).some(e => e.addr === L.addr) ? { addr: L.addr, name } : { addr: L.addr });
+        const hidden = store.json(hiddenKey(who), []);
+        if (hidden.includes(L.addr.toLowerCase())) store.setJson(hiddenKey(who), hidden.filter(a => a !== L.addr.toLowerCase()));
+        added++;
+      } catch { skipped++; }
+    }
+    return { added, skipped };
+  }
+
+  function recoveryNote(text) {
+    $('recoveryNote').textContent = text;
+    $('recoveryNote').hidden = false;
   }
   $('findBtn').addEventListener('click', async () => {
-    const who = viewer(); if (!who) return toast('Connect your wallet first.');
+    const who = viewer(); if (!who) return;
+    const deadline = Date.now() + 90000;
+    recoveryNote('Searching for recent lock creations and deposits. You can still use the app.');
     const b = $('findBtn'); b.disabled = true;
+    const candidates = new Set(store.json(backupKey(who), []));
+    const known = new Set(getList(who).map(e => e.addr.toLowerCase()));
+    let partial = false;
     try {
-      const logs = await transferLogs(who, null, 28, true);
-      const cands = [...new Set(logs.map((l) => ethers.getAddress('0x' + l.topics[2].slice(26))))];
-      let found = 0;
-      for (const a of cands) {
-        if (isHidden(who, a) || getList(who).some((e) => e.addr.toLowerCase() === a.toLowerCase())) continue;
-        const code = await main.getCode(a).catch(() => '0x');
-        if (code.length !== 2 + TV.CONTRACTS.goal.runtimeLength * 2 && code.length !== 2 + TV.CONTRACTS.date.runtimeLength * 2) continue;
-        try { await verifyCached(a, who); addLock(who, { addr: a }); found++; } catch {}
+      const search = findDeployments(who, candidates, n => {
+        if (Date.now() > deadline) throw new Error('Search timed out.');
+        b.querySelector('.lbl').textContent = 'Checking recent transactions · ' + n;
+      }).then(complete => { if (!complete) partial = true; }).catch(() => { partial = true; });
+      try {
+        const head = await main.getBlockNumber();
+        const topics = [ethers.id('Transfer(address,address,uint256)'), ethers.zeroPadValue(who, 32)];
+        for (const { address } of Object.values(TOKENS)) {
+          for (let to = head; to >= 0 && to > head - 28 * 9900000; to -= 9900000) {
+            if (viewer() !== who || Date.now() > deadline) { partial = true; break; }
+            const logs = await getLogsRetry({ address, topics, fromBlock: ethers.toQuantity(Math.max(0, to - 9899999)), toBlock: ethers.toQuantity(to) });
+            for (const log of logs) candidates.add(ethers.getAddress('0x' + log.topics[2].slice(-40)));
+          }
+        }
+      } catch { partial = true; }
+      await search;
+      if (viewer() !== who) return;
+      b.querySelector('.lbl').textContent = 'Verifying locks…';
+      const possible = [];
+      for (const a of candidates) {
+        if (Date.now() > deadline + 30000 || viewer() !== who) { partial = true; break; }
+        if (known.has(a.toLowerCase()) || isHidden(who, a)) continue;
+        try {
+          const code = await readRpc('eth_getCode', [a, 'latest']);
+          if (Object.values(TV.CONTRACTS).some(c => code.length === 2 + c.runtimeLength * 2)) possible.push(a);
+        } catch { partial = true; }
       }
-      toast(found ? 'Found ' + found + ' lock' + (found > 1 ? 's' : '') + '.' : 'No other locks found. Locks you never added money to can only be added by address in Settings.', 8000);
+      const { added, skipped } = await restoreAddresses(who, possible);
+      recoveryNote('Recovered ' + added + ' locks. ' + (partial || skipped ? 'Search was incomplete. ' : '') +
+        'Older locks and smart wallets can be missed. In Settings, restore a backup or enter a lock address or creation transaction hash.');
       refresh();
-    } catch (e) { toast('Search failed: ' + nice(e)); } finally { b.disabled = false; b.querySelector('.lbl').textContent = 'Find my locks'; }
+    } catch (e) { recoveryNote('Search incomplete. ' + nice(e)); }
+    finally { b.disabled = false; b.querySelector('.lbl').textContent = 'Find my locks'; }
   });
+
   $('addLockBtn').addEventListener('click', async () => {
-    const who = viewer(), v = $('addLock').value.trim();
+    const who = viewer(), value = $('addLock').value.trim();
     if (!who) return toast('Connect or track a wallet first.');
-    try { const L = await TV.verifyLock(ethers, verifyCfg, v, { beneficiary: who }); verified.set(L.addr, L); addLock(who, { addr: L.addr }); $('addLock').value = ''; toast('Checked: it is a genuine lock for your wallet. Added.'); refresh(); }
-    catch (e) { toast(nice(e), 8000); }
+    try {
+      const addr = ethers.isHexString(value, 32)
+        ? deploymentAddress(await readRpc('eth_getTransactionByHash', [value]), who) : value;
+      if (!addr || !ethers.isAddress(addr)) throw new Error('Enter a lock address or its creation transaction hash.');
+      const { added } = await restoreAddresses(who, [addr]);
+      if (!added) throw new Error('Could not verify this lock for your wallet. Check the address and connection.');
+      $('addLock').value = ''; toast('Verified and restored.'); refresh();
+    } catch (e) { toast(nice(e), 8000); }
   });
+
+  $('restoreBtn').addEventListener('click', async () => {
+    const who = viewer();
+    if (!who) return toast('Connect or track a wallet first.');
+    const b = $('restoreBtn'); b.disabled = true;
+    try {
+      const file = $('backupFile').files[0];
+      if (file && file.size > 2000000) throw new Error('Backup exceeds 2 MB.');
+      const data = JSON.parse(file ? await file.text() : $('backupText').value);
+      if (data.app !== 'TimeVault' || data.network !== 'Arbitrum One' || ethers.getAddress(data.wallet) !== ethers.getAddress(who) ||
+          !Array.isArray(data.locks) || !data.locks.length || data.locks.some(l => !ethers.isAddress(l?.address)))
+        throw new Error('Use a TimeVault backup for this wallet on Arbitrum One.');
+      const names = new Map(data.locks.map(l => [ethers.getAddress(l.address), typeof l.name === 'string' ? l.name.slice(0, 40) : '']));
+      const { added, skipped } = await restoreAddresses(who, names.keys(), names);
+      toast('Verified ' + added + ' locks. ' + skipped + ' could not be verified.', 9000);
+      if (!skipped) { $('backupFile').value = ''; $('backupText').value = ''; }
+      refresh();
+    } catch (e) { toast(e instanceof SyntaxError ? 'Choose or paste a valid JSON backup.' : nice(e), 8000); }
+    finally { b.disabled = false; }
+  });
+
   $('unhideBtn').addEventListener('click', () => { const w = viewer(); if (!w) return toast('Connect your wallet first.'); const n = store.json(hiddenKey(w), []).length; store.set(hiddenKey(w), ''); toast(n ? 'Showing ' + n + ' hidden lock' + (n > 1 ? 's' : '') + ' again.' : 'No hidden locks.'); refresh(); });
+  $('backupNow').onclick = () => $('exportBtn').click();
+  $('backupDismiss').onclick = () => { $('backupPrompt').hidden = true; };
   $('exportBtn').addEventListener('click', () => {
     const who = viewer(); if (!who) return toast('Connect or track a wallet first.');
-    const data = { app: 'TimeVault', wallet: who, network: 'Arbitrum One', exported: new Date().toISOString(), locks: LOCKS.map((l) => ({ address: l.addr, type: l.kind, coin: l.sym, goal: l.kind === 'goal' ? ethers.formatUnits(l.goal, TOKENS[l.sym].decimals) : null, unlock: new Date(l.releaseTime * 1000).toISOString(), name: l.name })) };
-    download('timevault-backup.json', JSON.stringify(data, null, 2), 'application/json');
+    exportBackup(who);
   });
 
-  // ------------------------------------------------------------------ got paid: split each client payment into save / invest / spend
-  // Only a calculator: it never moves money. The save part can be locked with the normal (guarded) deposit screen.
-  // Amounts in cents so the three parts always add up to the payment exactly; spend takes any rounding cent.
-  function splitOf(amount, sp) {
-    const c = Math.round((Number(amount) || 0) * 100); if (!(c > 0)) return { spend: 0, save: 0, invest: 0 };
-    const save = Math.round(c * sp.save / 100), invest = Math.round(c * sp.invest / 100);
-    return { spend: (c - save - invest) / 100, save: save / 100, invest: invest / 100 };
-  }
-  // ------------------------------------------------------------------ my money setup: Tangem goal, paycheck router, BTC/ETH log, spending pot
-  // Only a planner and a notebook: nothing here moves money, talks to an exchange or asks for keys. Everything stays on this phone.
-  const MODES = { max: { save: 50, invest: 100 / 6, spend: 100 / 3, sub: 100, name: 'Claude Max ($100)' }, pro: { save: 60, invest: 20, spend: 20, sub: 20, name: 'Claude Pro ($20)' } };
-  const MY = () => ({
-    on: store.get('my.on', '1') === '1', mode: store.get('my.mode', 'max') === 'pro' ? 'pro' : 'max',
-    income: Number(store.get('my.income', '600')) || 0, goal: Number(store.get('my.goal', '5000')) || 0, backup: store.get('my.backup', ''),
-    btc: ((x) => (Number.isFinite(x) && x >= 0 && x <= 100 ? x : 70))(store.get('my.btcPct', '') === '' ? 70 : Number(store.get('my.btcPct', '70'))), food: Number(store.get('my.food', '50')) || 0, fun: Number(store.get('my.fun', '50')) || 0,
-    sweepAt: Number(store.get('my.sweepAt', '400')) || 400,
-  });
-  const cents = (x) => Math.round(x * 100) / 100;
-  const monthly = (m) => ({ save: cents(m.income * MODES[m.mode].save / 100), invest: cents(m.income * MODES[m.mode].invest / 100), spend: cents(m.income * MODES[m.mode].spend / 100) });
-  // weekly recurring buy that adds up to the monthly DCA amount (a month is 52/12 weeks, not 4)
-  function weekly(m) { const w = monthly(m).invest * 12 / 52, b = cents(w * m.btc / 100); return { btc: b, eth: cents(cents(w) - b), total: cents(w) }; }
-  const monthKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-  const fromYmd = (s) => { const [y, mo, d] = String(s).split('-').map(Number); return y ? new Date(y, mo - 1, d) : null; };
-  const moneyIn = (v) => { const n = Number(String(v).replace(/,/g, '').replace('$', '').trim()); return Number.isFinite(n) && n > 0 && n < 1e7 ? cents(n) : 0; };
-
-  function myGoalLock() {
-    const t = LOCKS.find((l) => l.addr === store.get('plan.target', '') && l.kind === 'goal');
-    return t || LOCKS.find((l) => l.kind === 'goal' && !isFinished(l)) || null;
-  }
-  function renderGoalCard(m) {
-    const box = $('myGoal'), L = myGoalLock();
-    const inLock = L ? fmt(L.balance) : 0, loose = WALLET.USDC !== undefined ? fmt(WALLET.USDC) : 0;
-    const saved = cents(inLock + loose), goal = m.goal, left = cents(Math.max(0, goal - saved)), per = monthly(m).save;
-    const pct = goal > 0 ? Math.min(100, Math.floor(100 * saved / goal)) : 0;
-    const rows = ['<div class="section-head"><h2>' + money(goal).replace('.00', '') + ' savings goal</h2><span class="chip">' + esc(MODES[m.mode].name) + '</span></div>',
-      '<div class="prog-top"><b>' + money(saved) + '</b><span>' + pct + '%</span></div><div class="bar"><i style="width:' + pct + '%"></i></div>',
-      '<div class="small muted">' + money(inLock) + ' locked' + (L ? '' : ' (no goal lock yet)') + ' · ' + money(loose) + ' USDC loose in your wallet' + (store.get('watch') && !account ? ' (view only)' : '') + '</div>'];
-    if (!goal) rows.push('<p class="muted">Set your goal under Got paid → My setup.</p>');
-    else if (!left) rows.push('<div class="note">Goal reached. ' + (L && L.balance >= L.goal ? 'Your lock can be opened now.' : '') + '</div>');
-    else if (per > 0) {
-      const n = Math.ceil(left / per - 1e-9), when = new Date(); when.setMonth(when.getMonth() + n);
-      const last = cents(left - per * (n - 1));
-      rows.push('<div><b>' + money(left) + ' to go:</b> ' + plural(n, ...U_MON) + ' at ' + money(per) + '/month, around ' + when.toLocaleDateString(DATELOC, { month: 'long', year: 'numeric' }) + (n > 1 && last < per ? ' (the last month is only ' + money(last) + ')' : '') + '.</div>');
-    }
-    const bk = L ? L.releaseTime : (fromYmd(m.backup) ? fromYmd(m.backup).getTime() / 1000 : 0);
-    if (bk) rows.push('<div><b>Backup unlock date:</b> ' + dateStr(bk) + ' · ' + (bk > Date.now() / 1000 ? 'in ' + untilStr(bk) : 'passed') + '</div>');
-    if (L && Math.abs(fmt(L.goal) - goal) > 0.005) rows.push('<div class="small caution">Your lock itself opens at its own goal of ' + money(fmt(L.goal)) + '. A lock\'s goal can\'t be changed.</div>');
-    if (loose > 0) rows.push('<div class="small muted">Only money inside a lock is locked. Loose USDC in your wallet can be spent.</div>');
-    box.innerHTML = rows.join('');
-  }
-
-  // ---- BTC / ETH on Binance: the invest part of each "Done" on Got paid, plus any buys logged by hand
-  const dcaLog = () => store.json('my.dca', []).filter((e) => e && moneyIn(e.usd));
-  function dcaOnBinance() {
-    const since = Number(store.get('my.sweptT', '0')) || 0;
-    const logged = dcaLog().filter((e) => e.t > since);
-    const usd = logged.reduce((s, e) => s + e.usd, 0), btc = logged.filter((e) => e.a === 'BTC').reduce((s, e) => s + e.usd, 0);
-    const shown = store.json('my.bnShown', null); // what Binance itself showed, if typed in after the last buy or sweep
-    const useShown = shown && shown.t > since && moneyIn(shown.usd) && (!logged.length || shown.t >= logged[logged.length - 1].t);
-    return { cost: cents(usd), btc: cents(btc), eth: cents(usd - btc), value: useShown ? shown.usd : 0 };
-  }
-  const onBinanceUsd = () => { const d = dcaOnBinance(); return d.value || d.cost; };
-  function renderDca(m) {
-    const d = dcaOnBinance(), w = weekly(m), tg = store.json('my.tangemDca', { usd: 0, btc: '', eth: '' });
-    const val = d.value || d.cost, pct = Math.min(100, Math.floor(100 * val / m.sweepAt));
-    const log = dcaLog().slice(-5).reverse();
-    $('myDca').innerHTML = '<div class="section-head"><h2>Spot BTC &amp; ETH</h2><span class="chip">Simple Earn OFF</span></div>' +
-      '<div class="small muted">Recurring buy: ' + money(w.btc) + ' BTC + ' + money(w.eth) + ' ETH each week (' + money(monthly(m).invest) + '/month).</div>' +
-      '<div class="irow"><span>On Binance' + (d.value ? ' (what Binance shows)' : ' (what you put in)') + '</span><b>' + money(val) + '</b></div>' +
-      (d.value ? '' : '<div class="small muted">BTC ' + money(d.btc) + ' · ETH ' + money(d.eth) + ' since your last move to Tangem</div>') +
-      '<div class="prog-top"><span>Move to Tangem at ' + money(m.sweepAt).replace('.00', '') + '</span><span>' + pct + '%</span></div><div class="bar' + (pct >= 100 ? ' red' : pct >= 75 ? ' amber' : '') + '"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="irow"><span>On Tangem</span><b>' + (tg.btc ? esc(tg.btc) + ' BTC' : '') + (tg.btc && tg.eth ? ' · ' : '') + (tg.eth ? esc(tg.eth) + ' ETH' : '') + (tg.btc || tg.eth ? '' : money(tg.usd || 0) + ' moved') + '</b></div>' +
-      '<div class="row"><button class="btn ghost small" data-my="swept">I moved it to Tangem</button></div>' +
-      '<details class="need"><summary>Log an extra buy, or type what Binance shows</summary><div class="grid8">' +
-      '<div class="inline"><select id="dcaAsset" style="max-width:110px"><option>BTC</option><option>ETH</option></select><input id="dcaUsd" inputmode="decimal" placeholder="$ amount"><button class="btn ghost small" data-my="logOne">Add</button></div>' +
-      '<div class="inline"><input id="bnShown" inputmode="decimal" placeholder="BTC + ETH value on Binance, $"><button class="btn ghost small" data-my="shown">Save</button></div>' +
-      '<div class="inline"><input id="tgBtc" inputmode="decimal" placeholder="BTC on Tangem" value="' + esc(tg.btc || '') + '"><input id="tgEth" inputmode="decimal" placeholder="ETH on Tangem" value="' + esc(tg.eth || '') + '"><button class="btn ghost small" data-my="tangem">Save</button></div>' +
-      (log.length ? '<ol class="mylog">' + log.map((e) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + ' · ' + e.a + '</span><b>' + money(e.usd) + '</b><button class="x" data-my="delDca" data-t="' + e.t + '" aria-label="Remove">×</button></li>').join('') + '</ol>' : '') +
-      '</div></details>';
-  }
-  function renderSweep(m) {
-    const v = onBinanceUsd(), box = $('sweepAlert');
-    box.hidden = !(v >= m.sweepAt);
-    if (!box.hidden) box.innerHTML = '<b>Move your BTC and ETH to Tangem.</b><span>About ' + money(v) + ' is sitting on Binance. Don\'t keep large amounts on an exchange: withdraw it to your Tangem wallet.</span><button class="btn small" data-my="swept">I moved it to Tangem</button>';
-  }
-
-  // ---- spending tracker: one record per month, so the 1st of each month starts fresh by itself.
-  // Type what you spent in your own currency (or $) with a short label and the day; it is converted at the rate you set.
-  // The month's spending money is the spend part of what you logged on Got paid this month (or your usual income),
-  // minus the Claude subscription, which is always set aside first.
-  const spendKey = (d = new Date()) => 'my.spend.' + monthKey(d);
-  const spendGet = (d) => { const s = store.json(spendKey(d), null); return s && Array.isArray(s.e) ? s : { sub: false, e: [] }; };
-  const spendNow = () => spendGet();
-  function spendSave(s, d) {
-    store.setJson(spendKey(d), s);
-    const keep = new Set(Array.from({ length: 13 }, (_, i) => { const x = new Date(); x.setDate(1); x.setMonth(x.getMonth() - i); return 'my.spend.' + monthKey(x); }));
-    try { Object.keys(localStorage).filter((k) => k.startsWith('tv3.my.spend.') && !keep.has(k.slice(4))).forEach((k) => localStorage.removeItem(k)); } catch {}
-  }
-  const isFood = (c) => /food|deliver/i.test(c || ''), isFun = (c) => /^fun\b|outing/i.test(c || '');
-  const spentIn = (s, f = () => true) => cents(s.e.filter((e) => moneyIn(e.usd) && f(e.c)).reduce((a, e) => a + e.usd, 0));
-  function spendBudget(m) { // what this month's spending money is, and where that number comes from
-    const got = cents(thisMonth().reduce((a, e) => a + (e.spend || 0), 0));
-    return got > 0 ? { usd: got, from: 'From Got paid this month' } : { usd: monthly(m).spend, from: 'From your usual income' };
-  }
-  function capBar(name, used, cap, warnAt) {
-    const pct = cap > 0 ? Math.min(100, Math.round(100 * used / cap)) : 0, cls = used >= cap ? ' red' : used >= warnAt ? ' amber' : '';
-    return '<div class="capbox"><div class="prog-top"><b>' + name + '</b><span>' + money(used) + ' of ' + money(cap).replace('.00', '') + '</span></div><div class="bar' + cls + '"><i style="width:' + pct + '%"></i></div>' +
-      (used >= cap ? '<div class="small warn">Cap reached. No more ' + (name === 'Food delivery' ? 'delivery' : 'fun spending') + ' this month.</div>' : used >= warnAt ? '<div class="small caution">' + money(cap - used) + ' left. Slow down.</div>' : '') + '</div>';
-  }
-  function renderSpend(m) {
-    const s = spendNow(), sub = MODES[m.mode].sub, b = spendBudget(m), spent = spentIn(s), left = cents(b.usd - sub - spent);
-    const f = FX(), code = f && f.code ? f.code : 'LYD', rate = f && f.rate > 0 ? f.rate : '';
-    const pct = b.usd - sub > 0 ? Math.min(100, Math.max(0, Math.round(100 * (spent / (b.usd - sub))))) : 100;
-    const now = new Date(), daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
-    const last = new Date(now.getFullYear(), now.getMonth() - 1, 1), lastSpent = spentIn(spendGet(last));
-    const prevLabel = store.get('my.spendLabel', 'food');
-    const rows = s.e.map((e, i) => ({ e, i })).filter((x) => moneyIn(x.e.usd)).sort((a, z) => z.e.t - a.e.t);
-    const row = ({ e, i }) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + ' · ' + esc(e.c || 'spent') + (e.loc ? ' · ' + num(e.loc) + ' ' + esc(e.code || '') : '') + '</span><b>' + money(e.usd) + '</b><button class="x" data-my="delSpend" data-i="' + i + '" aria-label="Remove">×</button></li>';
-    $('mySpend').innerHTML = '<div class="section-head"><h2>Spending money</h2><span class="small muted">' + now.toLocaleDateString(DATELOC, { month: 'long' }) + ' · ' + money(Math.max(0, left)) + ' left</span></div>' +
-      '<div class="srow"><span>' + b.from + '</span><b>' + money(b.usd) + '</b></div>' +
-      '<div class="srow"><span>Claude subscription, set aside</span><b>−' + money(sub) + '</b></div>' +
-      '<div class="srow"><span>Spent so far</span><b>−' + money(spent) + '</b></div>' +
-      '<div class="prog-top"><b>' + (left >= 0 ? money(left) + ' left to spend' : money(-left) + ' over') + '</b><span>' + pct + '% used</span></div><div class="bar' + (left < 0 ? ' red' : pct >= 75 ? ' amber' : '') + '"><i style="width:' + pct + '%"></i></div>' +
-      (left < 0 ? '<div class="small warn">You spent more than this month\'s spending money. Don\'t take it from savings.</div>' : daysLeft <= 5 && left > 0 ? '<div class="note">The month ends soon and ' + money(left) + ' is left. Move some of it to save or invest.</div>' : '') +
-      '<label class="check"><input type="checkbox" data-my="sub"' + (s.sub ? ' checked' : '') + '><span><b>Claude subscription</b> ' + money(sub).replace('.00', '') + (s.sub ? ' · paid' : ' · not paid yet') + '</span></label>' +
-      '<div class="grid8"><b>Log what you spent</b>' +
-      '<div class="inline"><input id="spAmt" inputmode="decimal" placeholder="Amount"><select id="spCur" style="max-width:96px"><option value="loc"' + (store.get('my.spendCur', 'loc') === 'usd' ? '' : ' selected') + '>' + esc(code) + '</option><option value="usd"' + (store.get('my.spendCur', 'loc') === 'usd' ? ' selected' : '') + '>$</option></select></div>' +
-      '<div class="inline"><input id="spLabel" placeholder="What for, e.g. food" value="' + esc(prevLabel) + '" maxlength="30"><input id="spDate" type="date" value="' + ymd(now) + '" max="' + ymd(now) + '" style="max-width:160px"></div>' +
-      '<div class="inline"><label for="spRate" class="small muted" style="align-self:center;white-space:nowrap">1 USD = </label><input id="spRate" inputmode="decimal" placeholder="e.g. 10" value="' + esc(rate) + '" style="max-width:110px"><span class="small muted" style="align-self:center">' + esc(code) + '</span><button class="btn small" data-my="addSpend">Add</button></div>' +
-      '</div>' +
-      (rows.length ? '<ol class="mylog">' + rows.map(row).join('') + '</ol>' : '<p class="small muted">Nothing logged this month yet.</p>') +
-      capBar('Food delivery', spentIn(s, isFood), m.food, m.food * 0.7) + capBar('Fun and outings', spentIn(s, isFun), m.fun, m.fun * 0.7) +
-      (lastSpent > 0 ? '<div class="small muted">' + last.toLocaleDateString(DATELOC, { month: 'long' }) + ': ' + money(lastSpent) + ' spent.</div>' : '') +
-      '<p class="small muted">Labels with "food" or "delivery" count toward your food delivery cap. Starts fresh on the 1st of each month.</p>';
-  }
-
-  function renderMine() {
-    const m = MY();
-    ['myGoal', 'mySpend', 'myDca'].forEach((id) => { $(id).hidden = !m.on; });
-    if (!m.on) { $('sweepAlert').hidden = true; return; }
-    renderGoalCard(m); renderSpend(m); renderDca(m); renderSweep(m);
-  }
-
-  // ---- Got paid: type the amount once; save / invest / spend come from the Claude plan in My setup
-  const paidLog = () => store.json('my.paid', []).filter((e) => e && moneyIn(e.usd));
-  const gpAmount = () => moneyIn($('gpAmount').value);
-  const thisMonth = () => paidLog().filter((e) => monthKey(new Date(e.t)) === monthKey());
-  const ruleText = (md) => 'save ' + num(md.save) + '%, invest ' + num(md.invest) + '%, spend ' + num(md.spend) + '%';
-  function gpTarget() { const L = myGoalLock(); return L && account && L.beneficiary === account && !isFinished(L) && Date.now() / 1000 < L.releaseTime ? L : null; }
-  function renderCoach() {
-    const m = MY(), md = MODES[m.mode], amt = gpAmount(), out = $('gpOut'), lock = $('gpLock');
-    $('gpRule').textContent = T(md.name + ': ' + ruleText(md) + '. Change it in My setup below.');
-    const bar = '<div class="split-bar" aria-hidden="true"><i style="width:' + md.save + '%;background:var(--accent)"></i><i style="width:' + md.invest + '%;background:var(--mint)"></i><i style="width:' + md.spend + '%;background:var(--amber)"></i></div>';
-    lock.hidden = true; $('gpDone').hidden = !(amt > 0);
-    renderPaidLog();
-    if (!(amt > 0)) { out.innerHTML = bar + '<p class="muted">Type the amount and the app splits it for you.</p>'; return; }
-    const x = splitOf(amt, md), btc = cents(x.invest * m.btc / 100), L = gpTarget();
-    const line = (dot, name, v) => '<div class="split-line" style="--dot:var(' + dot + ')"><b>' + name + '</b><span>' + money(v) + '</span></div>';
-    const sub = (t) => '<div class="split-sub">' + t + '</div>';
-    out.innerHTML = bar +
-      line('--accent', 'To save', x.save) + sub(L ? 'Lock it in your ' + money(fmt(L.goal)).replace('.00', '') + ' goal with the button below.' : account ? 'Send it to your Tangem wallet as USDC on Arbitrum One. Make a goal lock to lock it here.' : 'Send it to your Tangem wallet as USDC on Arbitrum One, or connect your wallet to lock it here.') +
-      line('--mint', 'To invest', x.invest) + sub('Keep it in Binance Spot for ' + money(btc) + ' BTC + ' + money(cents(x.invest - btc)) + ' ETH. Keep Simple Earn OFF.') +
-      line('--amber', 'To spend', x.spend) + sub('Move it to the Binance Funding wallet for Claude, food delivery and fun.');
-    if (L && x.save > 0) { lock.hidden = false; lock.textContent = T('Lock ' + money(x.save)); }
-  }
-  function renderPaidLog() {
-    const pl = paidLog(), mon = thisMonth(), box = $('gpLog');
-    if (!pl.length) { box.innerHTML = ''; return; }
-    const sum = (k) => cents(mon.reduce((s, e) => s + (e[k] || 0), 0));
-    box.innerHTML = '<div class="small muted">' + (mon.length ? 'This month: ' + money(sum('usd')) + ' paid in, ' + money(sum('save')) + ' to save.' : 'Nothing logged this month yet.') + '</div>' +
-      '<ol class="gp-log">' + pl.slice(-3).reverse().map((e) => '<li><span>' + new Date(e.t).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' }) + '</span><b>' + money(e.usd) + '</b></li>').join('') + '</ol>' +
-      '<button class="link-btn small-link" id="gpUndo">Undo last (' + money(pl[pl.length - 1].usd) + ')</button>';
-    $('gpUndo').onclick = () => {
-      const l = paidLog(), e = l.pop(); if (!e) return;
-      store.setJson('my.paid', l); store.setJson('my.dca', dcaLog().filter((d) => d.t !== e.t && d.t !== e.t + 1));
-      renderCoach(); renderMine(); renderToday();
-    };
-  }
-  $('gpAmount').addEventListener('input', renderCoach);
-  $('gpLock').addEventListener('click', () => {
-    const L = gpTarget(), x = splitOf(gpAmount(), MODES[MY().mode]);
-    if (!L || !(x.save > 0)) return renderCoach();
-    openDeposit(L, String(x.save));
-  });
-  $('gpDone').addEventListener('click', () => { // logs the payment and adds the invest part to the BTC/ETH count, so nothing else needs typing
-    const m = MY(), amt = gpAmount(); if (!amt) return toast('Type an amount first.');
-    const x = splitOf(amt, MODES[m.mode]), t = Date.now(), btc = cents(x.invest * m.btc / 100), eth = cents(x.invest - btc);
-    const pl = paidLog(); pl.push({ t, usd: amt, ...x }); store.setJson('my.paid', pl.slice(-200));
-    const l = dcaLog(); if (btc > 0) l.push({ a: 'BTC', usd: btc, t }); if (eth > 0) l.push({ a: 'ETH', usd: eth, t: t + 1 }); store.setJson('my.dca', l.slice(-500));
-    $('gpAmount').value = ''; renderCoach(); renderMine(); renderToday();
-    toast('Logged ' + money(amt) + '. ' + money(x.invest) + ' added to your BTC and ETH.');
-  });
-
-  // ---- one click handler for every button in the cards above
-  document.addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-my]'); if (!b || b.tagName === 'INPUT') return;
-    const m = MY(), act = b.dataset.my, now = Date.now();
-    if (act === 'addSpend') {
-      const raw = Number(String($('spAmt').value).replace(/,/g, '').replace('$', '').trim()), cur = $('spCur').value === 'usd' ? 'usd' : 'loc';
-      if (!(raw > 0) || raw >= 1e9) return toast('Type an amount first.');
-      const day = fromYmd($('spDate').value) || new Date(); if (day > new Date()) return toast('Pick today or an earlier day.');
-      const label = ($('spLabel').value.trim().toLowerCase() || 'food').slice(0, 30);
-      const e = { c: label, t: day.getTime() + 12 * 3600e3 };
-      if (cur === 'loc') {
-        const rate = Number(String($('spRate').value).replace(/,/g, '').trim()), f = FX(), code = f && f.code ? f.code : 'LYD';
-        if (!(rate > 0) || rate > 1e7) return toast('Type the rate first: how many ' + code + ' for 1 USD.');
-        if (!f || f.rate !== rate) { store.setJson('fx', { code, rate, at: Math.floor(Date.now() / 1000) }); renderFx(); }
-        Object.assign(e, { usd: cents(raw / rate), loc: raw, code });
-      } else e.usd = cents(raw);
-      if (!(e.usd > 0)) return toast('That is less than one cent.');
-      store.set('my.spendLabel', label); store.set('my.spendCur', cur);
-      const s = spendGet(day); s.e.push(e); spendSave(s, day);
-      const sameMonth = monthKey(day) === monthKey();
-      toast('Logged ' + money(e.usd) + (e.loc ? ' (' + num(e.loc) + ' ' + e.code + ')' : '') + (sameMonth ? '.' : ' in ' + day.toLocaleDateString(DATELOC, { month: 'long' }) + '.'));
-      if (sameMonth && isFood(label) && spentIn(s, isFood) >= m.food) toast('Delivery cap reached. No more delivery this month.', 7000);
-    } else if (act === 'delSpend') { const s = spendNow(); s.e.splice(Number(b.dataset.i), 1); spendSave(s); }
-    else if (act === 'logOne') { const v = moneyIn($('dcaUsd').value); if (!v) return toast('Type an amount first.'); const l = dcaLog(); l.push({ a: $('dcaAsset').value === 'ETH' ? 'ETH' : 'BTC', usd: v, t: now }); store.setJson('my.dca', l.slice(-500)); }
-    else if (act === 'delDca') { store.setJson('my.dca', dcaLog().filter((e) => String(e.t) !== b.dataset.t)); }
-    else if (act === 'shown') { const v = moneyIn($('bnShown').value); store.setJson('my.bnShown', v ? { usd: v, t: now } : null); }
-    else if (act === 'tangem') { const q = (id) => { const v = $(id).value.trim(); return v && Number(v) >= 0 ? v : ''; }; const tg = store.json('my.tangemDca', { usd: 0 }); store.setJson('my.tangemDca', { ...tg, btc: q('tgBtc'), eth: q('tgEth') }); toast('Saved.'); }
-    else if (act === 'swept') { const tg = store.json('my.tangemDca', { usd: 0 }); store.setJson('my.tangemDca', { ...tg, usd: cents((tg.usd || 0) + onBinanceUsd()) }); store.set('my.sweptT', String(now)); store.setJson('my.bnShown', null); toast('Nice. Your Binance BTC and ETH count starts again from zero.'); }
-    else return;
-    renderMine();
-  });
-  document.addEventListener('change', (ev) => { const b = ev.target; if (b.dataset && b.dataset.my === 'sub') { const s = spendNow(); s.sub = b.checked; spendSave(s); renderMine(); } });
-
-  // ---- My setup, on the Got paid screen
-  const MYFIELDS = { myIncome: 'my.income', myGoalIn: 'my.goal', myBackup: 'my.backup', myFood: 'my.food', myFun: 'my.fun', mySweepAt: 'my.sweepAt', myBtcPct: 'my.btcPct' };
-  function mySettingsChanged() {
-    for (const [id, k] of Object.entries(MYFIELDS)) store.set(k, $(id).value.trim());
-    store.set('my.mode', $('myMode').value); store.set('my.on', $('myOn').checked ? '1' : '0');
-    const bp = Number($('myBtcPct').value); $('myBtcNote').textContent = Number.isFinite(bp) && bp >= 0 && bp <= 100 ? 'ETH gets ' + num(100 - bp) + '%.' : 'Use a number from 0 to 100.';
-    renderMine(); renderCoach(); renderToday();
-  }
-  function myBoot() {
-    const m = MY();
-    for (const [id, k] of Object.entries(MYFIELDS)) $(id).value = store.get(k, { 'my.income': '600', 'my.goal': '5000', 'my.food': '50', 'my.fun': '50', 'my.sweepAt': '400', 'my.btcPct': '70' }[k] || '');
-    $('myMode').value = m.mode; $('myOn').checked = m.on;
-    Object.keys(MYFIELDS).concat(['myMode', 'myOn']).forEach((id) => $(id).addEventListener(id === 'myMode' || id === 'myOn' ? 'change' : 'input', mySettingsChanged));
-    $('myBtcNote').textContent = 'ETH gets ' + num(100 - m.btc) + '%.';
-  }
-  $('cTarget').addEventListener('change', () => { store.set('plan.target', $('cTarget').value); renderCoach(); renderMine(); });
-  function renderToday() { // home: one button to the Got paid screen
-    const md = MODES[MY().mode], mon = thisMonth();
-    const line = mon.length ? 'This month: ' + mon.length + ' payment' + (mon.length > 1 ? 's' : '') + ', ' + money(cents(mon.reduce((s, e) => s + e.usd, 0))) + ' in.' : MODES[MY().mode].name + ': ' + ruleText(md) + '.';
-    $('today').innerHTML = '<div class="today-due"><div><span class="label">Got paid?</span><b>Split it in one tap</b><span>' + line + '</span><span>' + streakText() + '</span></div><button class="btn brass" id="todayGo">Got paid</button></div>';
-    $('todayGo').onclick = () => { go('coach'); setTimeout(() => $('gpAmount').focus(), 250); };
-  }
   $('quickAdd').addEventListener('click', () => { // add money: straight to the lock if there is only one you can add to
     if (!account) return toast('Connect your wallet first.');
-    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && Date.now() / 1000 < l.releaseTime);
+    const mine = LOCKS.filter((l) => l.beneficiary === account && !isFinished(l) && !lockState(l).ready && nowMs() / 1000 < l.releaseTime);
     if (mine.length === 1) return openDeposit(mine[0]);
-    if (!mine.length) { go('new'); return toast('Make a lock first, then add money to it.'); }
+    if (!mine.length) { go('new'); return toast('Create a new lock to start saving.'); }
     $('locks').scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Pick which savings to add money to.');
   });
-  function bindGo(root) { root.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go))); }
   async function download(name, text, type) {
     if (NATIVE) { // the Android app cannot save files from a web page, so copy instead
-      try { await navigator.clipboard.writeText(text); toast('Copied to your clipboard. Paste it into a note or email to keep it.', 8000); }
+      try { await navigator.clipboard.writeText(text); toast('Copied to your clipboard. Save it somewhere private outside the app.', 8000); }
       catch { toast('Could not copy. Use the website version to download this file.'); }
       return;
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
-  // ------------------------------------------------------------------ coach: history + streak (from the blockchain, not this device)
+  // Deposit history for the current wallet
+  const monthKey = (d = new Date(nowMs())) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   let history = null, historyFor = '', historyFailed = false;
   // Deposits into each lock, cached per lock: after the first full look-back, only new blocks are fetched.
   const HWIN = 9_900_000, HWINDOWS = 13;
@@ -988,37 +926,51 @@
   }
   let historyAt = 0, historyLoaded = false;
   async function loadHistory(fromCacheOnly) {
-    const who = viewer(); if (!who || !LOCKS.length) { history = []; renderHistory(); return; }
-    if (fromCacheOnly || !history) { history = buildHistory(who); renderHistory(); renderToday(); renderFun(); }
-    if (fromCacheOnly) return;
+    const who = viewer();
+    if (!who || !LOCKS.length) {
+      history = []; historyLoaded = true; historyFailed = false; historyFor = '';
+      renderHistory(); renderSavings(); return;
+    }
     const key = who + LOCKS.map((l) => l.addr).join();
-    if (historyFor === key && Date.now() - historyAt < 50000) return;
+    if (historyFor !== key || !history) {
+      historyLoaded = historyFailed = false;
+      history = buildHistory(who);
+      renderHistory(); renderSavings();
+    }
+    if (fromCacheOnly) return;
+    if (historyLoaded && historyFor === key && Date.now() - historyAt < 50000) return;
     historyFor = key; historyAt = Date.now();
     const before = (history || []).length;
     try {
       const head = await main.getBlockNumber();
       await Promise.all(LOCKS.map((l) => lockHistory(l, head)));
-    } catch { historyFor = ''; historyFailed = true; renderHistory(); return; }
+    } catch {
+      if (historyFor === key) { historyFor = ''; historyFailed = true; renderHistory(); }
+      return;
+    }
+    if (historyFor !== key || viewer() !== who) return;
     historyFailed = false; historyLoaded = true;
     history = buildHistory(who);
-    renderHistory(); renderToday(); if (history.length !== before) renderLocks(); renderFun();
+    renderHistory(); if (history.length !== before) renderLocks(); renderSavings();
   }
   function streak() { // months in a row with at least one deposit; the current month only counts once you save in it
     if (!history) return 0;
     const months = new Set(history.filter((h) => h.time).map((h) => monthKey(new Date(h.time * 1000))));
-    const d = new Date(); d.setDate(1); let s = 0;
+    const d = new Date(nowMs()); d.setDate(1); let s = 0;
     for (let i = 0; i < 240; i++) { if (months.has(monthKey(d))) s++; else if (i > 0) break; d.setMonth(d.getMonth() - 1); }
     return s;
   }
-  function streakText() { const s = streak(); return s ? 'Streak: ' + s + ' month' + (s > 1 ? 's' : '') + ' in a row.' : 'Start your streak this month.'; }
   function renderHistory() {
+    const months = streak();
+    $('streakNum').textContent = historyLoaded || history?.length ? String(months) : '—';
+    $('streakLabel').textContent = months === 1 ? 'month of saving' : 'months in a row';
     const box = $('history');
+    if (!viewer()) { box.textContent = 'Connect your wallet to see your savings.'; return; }
     if (!history || (!history.length && !historyLoaded)) { box.innerHTML = '<p class="muted">' + (historyFailed ? 'Could not load your deposits right now. It will try again in a minute.' : 'Loading your deposits from the blockchain…') + '</p>'; return; }
-    if (!history.length) { box.innerHTML = '<p class="muted">No deposits yet. Your first one starts the streak.</p>'; return; }
+    if (!history.length) { box.innerHTML = '<p class="muted">No deposits yet.</p>'; return; }
     const total = history.reduce((s, h) => s + fmt(h.amount), 0);
-    $('streakNum').textContent = String(streak());
-    box.innerHTML = '<div class="small muted">' + history.length + ' deposits · ' + money(total) + ' saved in the last year</div>' +
-      '<ol class="hist">' + history.slice(0, 12).map((h) => '<li><span>' + dateStr(h.time) + (h.fromMe ? '' : ' <span class="muted small">from exchange or other</span>') + '</span><b>+' + num(fmt(h.amount)) + ' ' + h.sym + '</b><a class="mono small" target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + h.tx + '">view</a></li>').join('') + '</ol>';
+    box.innerHTML = '<div class="small muted">' + history.length + (history.length === 1 ? ' deposit · ' : ' deposits · ') + money(total) + ' deposited</div>' +
+      '<ol class="hist">' + history.map((h) => '<li><span>' + dateStr(h.time) + (h.fromMe ? '' : ' <span class="muted small">from exchange or other</span>') + '</span><b>+' + num(fmt(h.amount)) + ' ' + h.sym + '</b><a class="small" target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + encodeURIComponent(h.tx) + '">view</a></li>').join('') + '</ol>';
   }
 
   // ------------------------------------------------------------------ savings over time (display only, built from deposit history)
@@ -1028,12 +980,12 @@
     return s + Math.max(0, fmt(l.balance) - after);
   }, 0);
   const RANGES = { '1M': 30, '3M': 91, '1Y': 365, All: 0 };
-  const shortDate = (t) => new Date(t * 1000).toLocaleDateString(DATELOC, { month: 'short', day: 'numeric' });
+  const shortDate = (t) => new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   function drawChart(box, locks, range) {
     if (!box) return;
     if (!locks.length || !history) { box.hidden = !locks.length; if (locks.length) box.querySelector('.ch-plot').innerHTML = '<p class="ch-empty">Loading your history…</p>'; return; }
     box.hidden = false;
-    const now = Math.floor(Date.now() / 1000), addrs = new Set(locks.map((l) => l.addr));
+    const now = Math.floor(nowMs() / 1000), addrs = new Set(locks.map((l) => l.addr));
     const deps = history.filter((h) => addrs.has(h.to) && h.time).map((h) => h.time).sort((a, b) => a - b);
     const first = Math.min(deps[0] || now, ...locks.map((l) => l.created || now));
     const begin = Math.min(first - DAY, now - DAY), start = RANGES[range] ? Math.max(now - RANGES[range] * DAY, begin) : begin; // start a day before the first deposit, so the line rises from zero
@@ -1072,8 +1024,8 @@
   }
   function monthLine() { // "+$180 locked this month"
     const el = $('monthLine'); if (!el) return;
-    if (!viewer() || !history) { el.hidden = true; return; }
-    const m = new Date(); m.setDate(1); m.setHours(0, 0, 0, 0);
+    if (!viewer() || !history || (!history.length && !historyLoaded)) { el.hidden = true; return; }
+    const m = new Date(nowMs()); m.setDate(1); m.setHours(0, 0, 0, 0);
     const sum = history.filter((h) => h.time * 1000 >= m.getTime()).reduce((s, h) => s + fmt(h.amount), 0);
     el.hidden = false; el.className = 'chip' + (sum > 0 ? ' up' : '');
     el.textContent = sum > 0 ? '+' + money(sum) + ' this month' : 'Nothing locked yet this month';
@@ -1084,7 +1036,7 @@
   function fxLine(usd) {
     const f = FX(); if (!f || !(f.rate > 0)) return '';
     const v = Math.floor(usd * f.rate);
-    return '≈ ' + v.toLocaleString(NUMLOC) + ' ' + f.code;
+    return '≈ ' + v.toLocaleString('en-US') + ' ' + f.code;
   }
   function renderFx() {
     const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), f = FX();
@@ -1127,11 +1079,11 @@
     ['goal-hit', 'Goal reached', 'Reach a savings goal.', 'target', '#22B573', '#45E0A6', (c) => c.goalHit],
   ];
   function badgeCtx() {
-    const now = Date.now() / 1000, h = history || [];
+    const now = nowMs() / 1000, h = history || [];
     const live = LOCKS.filter((l) => l.balance > 0n), liveAddr = new Set(live.map((l) => l.addr));
     const oldest = h.filter((x) => liveAddr.has(x.to) && x.time).reduce((m, x) => Math.min(m, x.time), now);
     return { locks: LOCKS.length, deps: h.length, biggest: h.reduce((m, x) => Math.max(m, fmt(x.amount)), 0), active: LOCKS.filter((l) => !isFinished(l)).length,
-      streak: streak(), months: new Set(h.filter((x) => x.time).map((x) => new Date(x.time * 1000).toISOString().slice(0, 7))).size,
+      streak: streak(), months: new Set(h.filter((x) => x.time).map((x) => monthKey(new Date(x.time * 1000)))).size,
       oldestDays: (now - oldest) / DAY, external: h.filter((x) => !x.fromMe).length, goalHit: LOCKS.some((l) => l.kind === 'goal' && l.balance > 0n && l.balance >= l.goal) };
   }
   const badgeKey = (w) => 'bdg.' + w.toLowerCase();
@@ -1156,12 +1108,12 @@
   }
   function renderLevel() {
     const w = viewer(); const box = $('levelRow'); if (!box) return;
-    if (!w || !loadedOnce) { box.hidden = true; return; }
+    if (!w || (!loadedOnce && !LOCKS.length)) { box.hidden = true; return; }
     const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total), nx = LEVELS[lv + 1];
     const pct = nx ? Math.min(100, (total - LEVELS[lv][1]) / (nx[1] - LEVELS[lv][1]) * 100) : 100;
-    const n = earnedBadges().size;
+    const n = earnedBadges().size, months = streak();
     box.hidden = false;
-    box.innerHTML = '<span class="badge-ico" style="--g1:' + LEVELS[lv][2] + ';--g2:' + LEVELS[lv][3] + '">' + B_ICONS.medal + '</span><span class="mmid"><b>' + LEVELS[lv][0] + (lv ? ' saver' : '') + '</b><span>' + (nx ? money(nx[1] - total) + ' to ' + nx[0] : 'Top level reached') + ' · ' + n + ' of ' + BADGES.length + ' badges</span><span class="lvbar"><i style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,' + LEVELS[lv][2] + ',' + LEVELS[lv][3] + ')"></i></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+    box.innerHTML = '<span class="badge-ico" style="--g1:' + LEVELS[lv][2] + ';--g2:' + LEVELS[lv][3] + '">' + B_ICONS.medal + '</span><span class="mmid"><b>' + LEVELS[lv][0] + (lv ? ' saver' : '') + '</b><span>' + (nx ? money(nx[1] - total) + ' to ' + nx[0] : 'Top level reached') + ' · ' + n + ' of ' + BADGES.length + ' badges</span><span>' + (months ? months + '-month streak' : 'Start a streak with a deposit') + '</span><span class="lvbar"><i style="width:' + pct.toFixed(1) + '%;background:linear-gradient(90deg,' + LEVELS[lv][2] + ',' + LEVELS[lv][3] + ')"></i></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
   }
   function renderBadges() {
     const w = viewer(); const total = LOCKS.reduce((s, l) => s + fmt(l.balance), 0), lv = levelOf(total);
@@ -1171,29 +1123,7 @@
     $('badgeCount').textContent = got.size + ' of ' + BADGES.length + ' earned';
   }
   $('levelRow').addEventListener('click', () => go('badges'));
-  function renderFun() { renderCharts(); monthLine(); renderFx(); renderLevel(); if (page === 'badges') renderBadges(); checkBadges(); }
-
-  // ------------------------------------------------------------------ coach: lessons
-  const LESSONS = [
-    ['Pay yourself first', 'Lock your savings the day you get paid, before you spend anything. Saving what is left at the end of the month usually means saving nothing.'],
-    ['Start with an emergency fund', 'Aim for about 3 months of living costs that you can reach quickly. Keep that part flexible, not in a long lock. Lock the money beyond it.'],
-    ['Small and steady beats big and rare', 'Locking a fixed amount every payday builds the habit. The streak counter is here to help you keep going.'],
-    ['The 24-hour rule', 'Want to buy something you did not plan for? Wait a day. Most urges pass. If you still want it tomorrow, decide then.'],
-    ['Why a lock helps', 'Willpower runs out. A lock removes the choice, so the decision you made calmly is the one that sticks.'],
-    ['Stablecoins are not a bank account', 'USDC and USDT aim to stay at $1, but they are run by companies (Circle, Tether) that can freeze addresses. Spread large savings across more than one place.'],
-    ['Scams to watch for', 'No real app will ask for your recovery phrase. Only open TimeVault from your saved home-screen icon, never from a link someone sends you.'],
-    ['Locked means locked', 'TimeVault has no early exit, on purpose. Before you lock, ask: could I need this money before the goal or the date? If yes, lock less.'],
-    ['Keep a small buffer', 'Even living at home, things come up: a broken phone, a family need, a good opportunity. Keep 1 to 2 months of your spending outside the lock, and lock the rest.'],
-    ['Look-alike address scams', 'Scammers send you tiny amounts from addresses that start and end like yours or your lock\'s, hoping you copy the fake one from your history. Never copy an address from history. Copy it from TimeVault, and check the whole address.'],
-    ['Pick realistic goals', 'A goal you can reach in 3 to 6 months keeps you motivated. When you hit it, set the next one a bit higher.'],
-  ];
-  function renderLessons() {
-    const read = new Set(store.json('lessons.read', []));
-    $('lessons').innerHTML = LESSONS.map(([t, b], i) => '<details class="lesson' + (read.has(i) ? ' read' : '') + '" data-i="' + i + '"><summary>' + (read.has(i) ? '✓ ' : '') + esc(t) + '</summary><p>' + esc(b) + '</p></details>').join('');
-    $('lessons').querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => { if (d.open) { const r = new Set(store.json('lessons.read', [])); r.add(Number(d.dataset.i)); store.setJson('lessons.read', [...r]); } }));
-    $('lessonCount').textContent = read.size + ' / ' + LESSONS.length + ' read';
-  }
-
+  function renderSavings() { renderCharts(); monthLine(); renderFx(); renderLevel(); if (page === 'badges') renderBadges(); checkBadges(); }
   // ------------------------------------------------------------------ safety screen
   async function renderSelf() {
     $('selfList').innerHTML = SELF.items.map((i) => '<li class="' + (i.ok ? 'ok' : 'bad') + '">' + (i.ok ? '✓ ' : '✗ ') + esc(i.label) + '</li>').join('');
@@ -1209,12 +1139,12 @@
   }
   $('liveCheck').addEventListener('click', async () => {
     const who = viewer(); const box = $('liveOut');
-    if (!who || !LOCKS.length) { box.textContent = T('You have no locks to check yet.'); return; }
-    box.textContent = T('Checking every lock on 4 independent servers. This takes a few seconds…');
+    if (!who || !LOCKS.length) { box.textContent = 'You have no locks to check yet.'; return; }
+    box.textContent = 'Checking every lock on 4 independent servers. This takes a few seconds…';
     const lines = [];
     for (const l of LOCKS) {
-      try { await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, l.addr, { beneficiary: who }); lines.push('✓ ' + (l.name || short(l.addr)) + (AR ? ': أصلي، يدفع فقط إلى ' : ': genuine, pays only ') + short(who)); }
-      catch (e) { lines.push('✗ ' + short(l.addr) + ' · ' + T(e.message)); }
+      try { await TV.verifyLock(ethers, { providers, need: 3, tokens: TOKENS }, l.addr, { beneficiary: who }); lines.push('✓ ' + (l.name || short(l.addr)) + ': genuine, pays only ' + short(who)); }
+      catch (e) { lines.push('✗ ' + short(l.addr) + ' · ' + e.message); }
     }
     box.textContent = lines.join('\n');
   });
@@ -1251,12 +1181,12 @@
       // reminders the day before and the moment a lock opens (date locks, and goal locks' backup dates)
       let n = 0;
       for (const l of LOCKS) {
-        if (n >= 40 || l.balance === 0n) continue;
+        if (n >= 40 || !l.balance || lockState(l).ready) continue;
         const name = l.name || (l.kind === 'goal' ? 'your ' + num(fmt(l.goal)) + ' ' + l.sym + ' goal' : 'your ' + l.sym + ' lock');
         const open = new Date(l.releaseTime * 1000), before = new Date(open.getTime() - 86400000);
         const what = l.kind === 'goal' ? 'reaches its backup date' : 'opens';
-        if (before.getTime() > now + 60000) list.push({ id: 2000 + n++, title: T('Tomorrow: ' + name + ' ' + what), body: T('It holds ' + num(fmt(l.balance)) + ' ' + l.sym + '.'), schedule: { at: before, allowWhileIdle: true } });
-        if (open.getTime() > now + 60000) list.push({ id: 2000 + n++, title: T(name.charAt(0).toUpperCase() + name.slice(1) + ' is open'), body: T('You can withdraw ' + num(fmt(l.balance)) + ' ' + l.sym + ' in TimeVault, or leave it and keep saving.'), schedule: { at: open, allowWhileIdle: true } });
+        if (before.getTime() > now + 60000) list.push({ id: 2000 + n++, title: ('Tomorrow: ' + name + ' ' + what), body: ('It holds ' + num(fmt(l.balance)) + ' ' + l.sym + '.'), schedule: { at: before, allowWhileIdle: true } });
+        if (open.getTime() > now + 60000) list.push({ id: 2000 + n++, title: (name.charAt(0).toUpperCase() + name.slice(1) + ' is open'), body: ('You can withdraw ' + num(fmt(l.balance)) + ' ' + l.sym + ' in TimeVault, or leave it and keep saving.'), schedule: { at: open, allowWhileIdle: true } });
       }
       if (list.length) await LN.schedule({ notifications: list });
       notifyNote('Reminders on. You will get a reminder before each lock opens.');
@@ -1267,19 +1197,116 @@
   $('notifyBtn').addEventListener('click', () => scheduleNotifications(true));
   if (LN) $('notifyBtn').hidden = store.get('notify') === '1';
 
-  // ------------------------------------------------------------------ language switch
-  document.querySelectorAll('[data-lang]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.lang === LANG));
-    b.addEventListener('click', () => { if (b.dataset.lang === LANG) return; store.set('lang', b.dataset.lang); location.reload(); });
-  });
-
   // ------------------------------------------------------------------ boot
-  bindGo(document);
-  $('dialTicks').innerHTML = Array.from({ length: 60 }, (_, i) => { const a = i / 60 * 2 * Math.PI, r1 = i % 5 ? 50 : 48, r2 = 54; return '<line' + (i % 5 ? '' : ' class="major"') + ' x1="' + (60 + r1 * Math.sin(a)).toFixed(2) + '" y1="' + (60 - r1 * Math.cos(a)).toFixed(2) + '" x2="' + (60 + r2 * Math.sin(a)).toFixed(2) + '" y2="' + (60 - r2 * Math.cos(a)).toFixed(2) + '"/>'; }).join('');
+  // Practice balances use the same six-decimal units as the real screens.
+  // No valid wallet or contract addresses, RPC, signing, or exchange deposits.
+  function demoRefresh() {
+    loadedOnce = historyLoaded = true;
+    $('demoDate').textContent = dateStr(nowMs() / 1000);
+    renderHistory(); render();
+    $('menuWallet').textContent = 'Practice wallet';
+    $('walletLine').textContent = num(fmt(WALLET.USDC), 6) + ' USDC · ' + num(fmt(WALLET.USDT), 6) + ' USDT0 · simulated';
+    $('gasHint').hidden = true;
+  }
+  function saveDemo() {
+    store.setJson('state', {
+      offset: demoOffset,
+      balances: { USDC: String(WALLET.USDC), USDT: String(WALLET.USDT) },
+      locks: LOCKS.map(serL),
+      deposits: history.map(h => ({ ...h, amount: String(h.amount) })),
+    });
+    demoRefresh();
+  }
+  function demoDeposit(l, amount) {
+    if (!LOCKS.includes(l) || isFinished(l) || lockState(l).ready || l.releaseTime <= nowMs() / 1000)
+      return toast('This demo lock has closed.');
+    if (amount <= 0n || amount > WALLET[l.sym]) return toast('Check the amount and your demo balance.');
+    WALLET[l.sym] -= amount;
+    l.balance += amount;
+    history.unshift({ time: Math.floor(nowMs() / 1000), fromMe: true, sym: l.sym, to: l.addr, amount });
+    $('depSheet').hidden = true;
+    saveDemo();
+    toast('Added ' + num(fmt(amount), 6) + ' demo ' + coinName(l.sym) + '.');
+  }
+  function demoCreate(kind, sym, goal, amount, releaseTime, name) {
+    const created = Math.floor(nowMs() / 1000);
+    if (amount < 0n || amount > WALLET[sym] || !(releaseTime > created) ||
+        (kind === 'goal' ? !goal || goal <= amount : !amount)) return toast('Check your lock settings.');
+    const lock = { addr: 'demo-' + (LOCKS.length + 1), beneficiary: account, sym, kind,
+      name, releaseTime, goal: goal || 0n, balance: 0n, created };
+    LOCKS.push(lock);
+    if (amount) demoDeposit(lock, amount);
+    else saveDemo();
+    $('lkName').value = $('lkAmount').value = $('lkGoal').value = '';
+    $('lkAgree').checked = false;
+    updateSummary(); go('home'); toast('Demo lock created.');
+  }
+  function demoWithdraw(l) {
+    if (!LOCKS.includes(l) || !lockState(l).ready) return toast('This lock is still closed.');
+    const amount = l.balance;
+    WALLET[l.sym] += amount;
+    l.balance = 0n;
+    saveDemo(); go('home');
+    toast('Returned ' + num(fmt(amount), 6) + ' demo ' + coinName(l.sym) + ' to your practice wallet.');
+  }
+  function startDemo() {
+    document.body.classList.add('practice');
+    document.title = 'TimeVault · Demo wallet';
+    const policy = document.createElement('meta');
+    policy.httpEquiv = 'Content-Security-Policy';
+    policy.content = "connect-src 'none'";
+    document.head.appendChild(policy);
+    account = 'Practice wallet';
+    const state = store.json('state', null);
+    if (state) {
+      demoOffset = state.offset;
+      WALLET = { USDC: BigInt(state.balances.USDC), USDT: BigInt(state.balances.USDT), ETH: 0n };
+      LOCKS = state.locks.map(deL);
+      history = state.deposits.map(h => ({ ...h, amount: BigInt(h.amount) }));
+    } else {
+      WALLET = { USDC: 2000000000n, USDT: 1000000000n, ETH: 0n };
+      const now = Math.floor(nowMs() / 1000);
+      const seed = (n, name, kind, sym, balance, goal, days) => ({
+        addr: 'demo-' + n, beneficiary: account, name, kind, sym, balance, goal,
+        created: now - 70 * DAY, releaseTime: now + days * DAY
+      });
+      LOCKS = [seed(1, 'New laptop', 'goal', 'USDC', 750000000n, 1000000000n, 180),
+        seed(2, 'Travel', 'date', 'USDT', 300000000n, 0n, 7)];
+      history = [];
+      for (let i = 0; i < 3; i++) {
+        const d = new Date(nowMs()); d.setDate(1); d.setMonth(d.getMonth() - i); d.setHours(0, 0, 0, 0);
+        for (const l of LOCKS) history.push({ fromMe: true, sym: l.sym, to: l.addr, amount: l.balance / 3n, time: d.getTime() / 1000 });
+      }
+      for (const l of LOCKS) l.created = history[history.length - 1].time;
+    }
+    $('welcome').hidden = true; $('homeMain').hidden = false;
+    $('demoTools').hidden = false; $('demoTag').hidden = false;
+    $('lkGo').textContent = 'Create demo lock';
+    $('depGo').textContent = 'Deposit demo funds';
+    $('depTabWallet').textContent = 'Demo funds only';
+    $('demoWeek').onclick = () => {
+      demoOffset += 7 * DAY * 1000;
+      $('lkDate').value = ''; applyType(); saveDemo();
+      toast('Demo clock advanced one week.');
+    };
+    $('demoReset').onclick = () => {
+      if (!confirm('Reset demo balances, progress and dates? Your real wallet is unaffected.')) return;
+      for (const key of Object.keys(localStorage)) if (key.startsWith(storagePrefix)) localStorage.removeItem(key);
+      location.reload();
+    };
+    $('demoExit').onclick = () => location.assign(location.pathname);
+    applyType(); saveDemo();
+  }
+
+  $('tryDemo').onclick = $('menuDemo').onclick = () => location.assign('?demo=1');
+  if (DEMO) {
+    window.history.replaceState({ tv: 'home', d: 0 }, ''); show('home');
+    startDemo();
+    return;
+  }
   if (NATIVE) $('testsLink').href = TESTS_URL;
   $('wcId').value = store.get('wcid');
-  myBoot();
-  renderLessons(); codeFingerprints(); applyType();
+  codeFingerprints(); applyType();
   window.history.replaceState({ tv: 'home', d: 0 }, ''); show('home');
   setAccount('');
   setTimeout(() => initWc(false).catch(() => {}), 400); // paint first, then reconnect the wallet

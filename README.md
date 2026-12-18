@@ -1,24 +1,36 @@
 # TimeVault
 
-**[العربية](README.ar.md)** · English
+A phone app that locks your USDC or USDT0 (often displayed as USDT) on Arbitrum One until you reach a savings goal, or until a backup date, whichever comes first. Nobody can take the money out early, including you. When it unlocks, it can only pay your own wallet.
 
-A phone app that locks your USDC or USDT on Arbitrum One until you reach a savings goal, or until a backup date, whichever comes first. Nobody can take the money out early, including you. When it unlocks, it can only pay your own wallet.
-
-It also has a "Got paid" screen: type what a client paid you once and it splits it into save, invest and spend using your Claude Max or Pro percentages (Max: 50 / 16.67 / 33.33, Pro: 60 / 20 / 20). The save part locks with one tap through the normal deposit screen, and Done logs the payment and adds the invest part to your BTC/ETH count. It also has a streak counter (months in a row you saved) and short money lessons.
-
-"My setup" (on the Got paid screen) holds the one-time settings, and the home screen shows a Tangem savings goal card (months left and backup date), a BTC/ETH card with a reminder to move it to Tangem at $400, and a spending tracker: log what you spent in dinar (or $) with a label and a date, it converts at your own rate and shows how much of this month's spending money is left after the Claude subscription, with food-delivery and fun caps. It resets on the 1st. Binance amounts are typed in by hand: the app never connects to an exchange or asks for keys.
+Create a savings goal with a backup date or choose a fixed unlock date. Home shows your total savings and how much is ready to withdraw. Open a lock to see its progress, or choose **Deposits** to review transfers on Arbiscan.
 
 There is no server, no account and no company holding your coins. The app is a single web page that talks directly to the Arbitrum blockchain and to your wallet. It works with any wallet app that supports WalletConnect, such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.
 
-## بالعربية
+## Practice with a demo wallet
 
-<div dir="rtl">
+Choose **Try a demo wallet** on the welcome screen or in the menu. Practice starts with 2,000 simulated USDC, 1,000 simulated USDT0 and 1,050 in sample locks. Add 250 USDC to the laptop goal or use **+7 days** to unlock the travel fund. Try a withdrawal, create another lock or explore achievements.
 
-**TimeVault** يقفل دولاراتك الرقمية (USDC أو USDT) على شبكة Arbitrum One حتى تصل إلى هدفك أو إلى تاريخ احتياطي، أيهما أسبق. لا يستطيع أحد إخراجها مبكرًا، ولا حتى أنت، وعندما يُفتح القفل يعود المال إلى محفظتك فقط. لا خادم ولا حساب ولا شركة تحتفظ بأموالك. التطبيق متوفر بالعربية: من القائمة (⋯) ← اللغة.
+Demo mode uses local arithmetic and separate browser storage. It skips wallet connections, blockchain providers and signing. It does not simulate fees or test a real transaction. **Reset** clears only practice data. **Exit demo** returns to the regular app.
 
-نزّل التطبيق من [Releases](https://github.com/relive202/timevault/releases) أو افتحه من [المتصفح](https://relive202.github.io/timevault/). الشرح الكامل بالعربية في [README.ar.md](README.ar.md).
+## Back up and recover locks
 
-</div>
+TimeVault keeps a second local address list for each wallet. Both local lists can disappear when you clear storage or lose a device. After creating a lock, the web app requests a JSON download. Browsers may block the download. Use **Settings → Save a backup list** to save another copy. On Android, this button copies the backup to the clipboard. Paste it into secure storage outside the app. The list can reveal addresses, names and goals. It contains no signing keys and cannot replace your wallet backup.
+
+After reinstalling, connect the same wallet on Arbitrum One.
+
+1. Choose **Find my locks**. It checks recent outgoing token transfers and looks for direct lock creations among the wallet's last 12 outgoing transactions, even if an exchange supplied all the deposits. Network limits, unavailable historical data, smart wallets and older deployments can leave gaps.
+2. In **Settings**, enter a lock address or the hash of the original direct creation transaction. A transfer hash is different.
+3. Alternatively, open **Restore a backup** and select or paste your JSON. Each lock must pass the on-chain code, token and beneficiary checks. Restore merges addresses and makes restored hidden locks visible. Transaction history is fetched separately.
+
+## Before depositing
+
+Check the full token contract on Arbitrum One. USDC.e is unsupported. The exchange address and QR code stay hidden until you confirm the token and network. TimeVault cannot see or enforce an exchange's withdrawal settings. A transfer sent outside the app bypasses these safeguards.
+
+Keep the wallet open until a request finishes. Stopping the wait does not cancel a signature. Duplicate requests are blocked within the app and across tabs where Web Locks are available. Once a pending hash is saved, its age alone cannot clear it. If two servers cannot confirm the receipt, further deposits into that lock may remain blocked on this device. Check the transaction in your wallet before doing anything else. This protection does not synchronize across devices or cover external transfers.
+
+## Savings achievements
+
+Deposits shows your monthly savings streak. Save at least once per calendar month to keep it going. Tap your level on Home to see the next milestone and all 12 badges. Earned badges are remembered on this device for the connected wallet.
 
 ## What's in this folder
 
@@ -66,14 +78,14 @@ Compiler settings: solc 0.8.24, optimizer on (200 runs), EVM version paris.
 2. **Exact-code verification.** Before any deposit or release, the app does the following:
    - Reads the lock's settings and rebuilds the exact bytecode a genuine lock with those settings must have.
    - Compares it byte for byte against the chain on several independent servers. Look-alike contracts are refused, even if they claim to pay you.
-3. **Multiple servers must agree.** Every server that answers must agree, and at least 2 must answer: 3 for the live check on the Safety tab. A single lying or broken server causes a refusal, never a send.
+3. **Multiple servers must agree.** Every server that answers must agree, and at least 2 must answer: 3 for the live check on the Safety tab. Disagreement on the checked values stops the operation. Balances, transaction simulation and fee estimates use the primary server.
 4. **Dry run first.** Each transaction is simulated before your wallet is asked. If it would fail, you are never asked to sign it.
 5. **Confirm screen.** Before Tangem opens, the app shows exactly which address will receive the transaction, so you can check it against what Tangem shows.
 6. **Refusals.** The guard stops a transaction when:
    - the network or account is wrong
-   - the coin is unsupported
+   - the coin is unsupported or the network or token decimals disagree during creation or deposit
    - the amount is more than you have
-   - the lock's date has passed
+   - a deposit targets a lock whose date has passed or whose goal is already met
    - the goal is zero
    - the date is less than a day or more than 10 years away
    - the standard deployer has been tampered with
@@ -102,6 +114,8 @@ Compiler settings: solc 0.8.24, optimizer on (200 runs), EVM version paris.
 - **Arbiscan:** the "Goal lock file" and "Fixed-date lock file" downloads on the Safety tab are the exact Standard-JSON inputs. Use them to publish the source on Arbiscan.
 - **Rebuild:** run `python3 source/web/build.py`. It must produce `index.html` and `tests.html` identical to the ones here.
 
+Run `node audit/scripts/recovery.js` with Playwright and Chromium installed in `audit/` to test discovery, backup restore, wrong-wallet rejection, exchange address visibility and pending deposits using simulated network responses.
+
 ## Risks this does not remove
 
 These are honest limits, not bugs:
@@ -118,7 +132,7 @@ The Android app is the same page with the same safety core, packaged as a real a
 
 - The three libraries are bundled inside the app instead of loaded from the internet. The build downloads each one and stops if its fingerprint differs from the pinned value.
 - Scripts may only come from inside the app (`'self'`) and the exact inline-script hashes.
-- Payday notifications use the phone's own notification system. The next 26 paydays are scheduled at 9:00 and reset whenever the plan changes.
+- Android can remind you before a lock reaches its unlock or backup date. Enable reminders in Settings.
 
 GitHub builds it: `.github/workflows/android.yml` runs on every change to `source/` or `android/` and publishes a signed `TimeVault.apk` under **Releases**. The release notes list the APK's sha256, its signing certificate and the code fingerprints.
 
