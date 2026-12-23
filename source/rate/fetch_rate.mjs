@@ -26,12 +26,18 @@ export function choose(posts) {
   return posts.find((p) => p.rate >= 1 && p.rate <= 100 && Math.abs(p.rate / mid - 1) <= 0.25) || null;
 }
 
+// The last price from an earlier day in Libya (UTC+2), so the app can say what the dollar was before.
+export function before(posts, now) {
+  const day = (t) => Math.floor((t + 7200) / 86400), old = now && posts.find((p) => day(p.at) < day(now.at) && Math.abs(p.rate / now.rate - 1) <= 0.25);
+  return old ? { rate: old.rate, at: old.at } : undefined;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const res = await fetch(PAGE, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; rate-reader)' }, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error('Telegram answered ' + res.status);
-  const best = choose(parse(await res.text()));
+  const posts = parse(await res.text()), best = choose(posts);
   if (!best) throw new Error('No dollar price found on ' + PAGE + '. The channel may have changed how it posts.');
   let old = null; try { old = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')); } catch {}
-  const next = old && old.post > best.post ? old : { base: 'USD', quote: 'LYD', ...best, source: PAGE };
+  const next = old && old.post > best.post ? old : { base: 'USD', quote: 'LYD', ...best, prev: before(posts, best) || (old && old.prev) || undefined, source: PAGE };
   process.stdout.write(JSON.stringify(next) + '\n');
 }

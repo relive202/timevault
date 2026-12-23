@@ -14,289 +14,306 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>TimeVault</title>
 <style>
-/* TimeVault visual system: a place in the desert. The sun's height is how full the lock is, and every colour on screen
-   follows the hour. The scene itself is drawn by scene.js on #land; this file only lays words and controls into it. */
+/* TimeVault visual system: a place in the desert. The sun's height is how full the lock is, and every colour follows the hour.
+   There is one surface: the sand in front of you. The home controls, every sheet and every form stand on it.
+   The picture is drawn by scene.js inside #pic; this file only lays words and controls into it. */
 @font-face { font-family: "Kufi"; src: url({{FONT_KUFI}}) format("woff2"); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: "Hanken"; src: url({{FONT_HANKEN}}) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { --sky: #fff; --sun: #FFD592; --shade: #2C1926; --sheet: #F6AE74; --ink: #1C1019; --pad: 24px;
+:root { --sky: #fff; --sun: #FFD592; --shade: #2C1926; --ink: #1C1019; --pad: 24px; --hair: rgba(255,255,255,.2); --lift: rgba(255,255,255,.1);
   --kufi: "Kufi", system-ui, sans-serif; --body: "Hanken", system-ui, -apple-system, Roboto, "Segoe UI", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace; --ease: cubic-bezier(.2,.8,.2,1); color-scheme: light; }
+  --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --in: cubic-bezier(.16,1,.3,1); --out: cubic-bezier(.4,0,1,.8); --move: cubic-bezier(.4,0,.1,1); color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { background: var(--shade); }
-body { min-height: 100vh; min-height: 100dvh; position: relative; background: var(--shade); color: #fff; font: 500 16px/1.42 var(--body); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; overflow-x: hidden; overscroll-behavior-y: none; }
+body { min-height: 100vh; min-height: 100dvh; position: relative; background: var(--shade); color: #fff; font: 500 16px/1.42 var(--body); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; overflow-x: hidden; overscroll-behavior: none; }
 button, input, textarea { font: inherit; color: inherit; }
-button { word-spacing: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+button { word-spacing: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; transition: opacity .18s; }
+button:active { opacity: .5; transition: none; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 ul, ol { padding: 0; list-style: none; }
 a { color: inherit; text-underline-offset: 3px; }
 b { font-weight: 700; }
-:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 8px; }
 .small { font-size: 15px; }
 .mono { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
 
 #stage { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; pointer-events: none; }
-#stage canvas { position: absolute; left: 0; top: 0; display: block; }
-#path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-main { position: relative; }
+#pic { position: absolute; left: 0; top: 0; transition: transform .34s var(--in); will-change: transform; }
+#pic canvas { position: absolute; left: 0; top: 0; display: block; }
+#path { color: var(--sky); transition: color .3s; position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+#mark { position: absolute; color: var(--sky); text-align: right; line-height: 1.15; font-size: 14px; font-weight: 600; transform: translate(-100%, -50%); white-space: nowrap; transition: color .3s; }
+#mark b { font: 600 20px/1.1 var(--kufi); word-spacing: .17em; font-variant-numeric: tabular-nums; }
+main { position: relative; transition: opacity .2s .06s; }
+body.sheeted main { opacity: 0; transition: opacity .13s; }
 
 /* the place: home and welcome */
-.place { position: relative; min-height: max(560px, 100vh); min-height: max(560px, 100dvh); display: flex; flex-direction: column; justify-content: space-between; gap: 130px;
-  padding: max(14px, env(safe-area-inset-top)) var(--pad) max(12px, env(safe-area-inset-bottom)); }
-.sky { color: var(--sky); }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; }
-.name { font: 600 24px/44px var(--kufi); word-spacing: .17em; min-height: 44px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place { position: relative; min-height: max(560px, 100vh); min-height: max(560px, 100dvh); display: flex; flex-direction: column; justify-content: space-between; gap: 130px; touch-action: pan-y;
+  padding: max(14px, env(safe-area-inset-top)) var(--pad) max(8px, env(safe-area-inset-bottom)); }
+.sky { color: var(--sky); transition: color .3s; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.name { font: 600 24px/44px var(--kufi); word-spacing: .17em; min-height: 44px; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name button { display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 44px; }
 .name button span { overflow: hidden; text-overflow: ellipsis; }
 .name svg { flex: none; }
-.chip { font-size: 15px; font-weight: 600; min-height: 44px; min-width: 44px; display: flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; }
-#netPill::before { content: ""; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 2px currentColor; }
-#netPill.ok::before { background: currentColor; }
-#netPill.bad { text-decoration: underline; text-underline-offset: 4px; }
-.money { font: 600 clamp(58px, 19.4vw, 84px)/1 var(--kufi); letter-spacing: -.022em; word-spacing: .17em; margin: 14px 0 0 -3px; white-space: nowrap; width: max-content; }
+.chip { font-size: 15px; font-weight: 600; min-height: 44px; min-width: 44px; display: flex; align-items: center; white-space: nowrap; flex: none; }
+#netPill { text-decoration: underline; text-underline-offset: 5px; }
+.icon { width: 44px; height: 44px; display: grid; place-items: center; flex: none; margin-right: -10px; }
+.icon svg { width: 24px; height: 24px; }
+.dots { display: flex; gap: 7px; height: 7px; margin: -3px 0 0; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .38; } .dots i.on { opacity: 1; }
+.money { font: 600 clamp(58px, 20.5vw, 88px)/1 var(--kufi); letter-spacing: -.022em; word-spacing: .17em; margin: 12px 0 0 -3px; white-space: nowrap; width: max-content; }
 .money small { font-size: .5em; letter-spacing: -.01em; vertical-align: .62em; margin-left: .06em; }
-.worth { font-size: 20px; font-weight: 600; margin-top: 8px; }
-.rate { font-size: 14px; margin-top: 2px; min-height: 24px; }
+.worth { display: block; text-align: left; font-size: 14px; font-weight: 600; min-height: 44px; margin-top: 2px; }
+.worth b { font-size: 20px; margin-right: 7px; font-variant-numeric: tabular-nums; }
+.plus { position: absolute; font: 600 24px/1 var(--kufi); animation: plus 3.6s var(--in) both; }
+@keyframes plus { 0% { opacity: 0; transform: translateY(16px); } 9%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .sand { color: #fff; max-width: 460px; width: 100%; }
-.togo { font: 600 30px/1.1 var(--kufi); word-spacing: .17em; text-wrap: balance; }
-.cond { font-size: 15px; margin: 4px 0 16px; }
-.notes p { font-size: 15px; line-height: 1.38; margin-bottom: 14px; padding-left: 14px; border-left: 3px solid var(--sun); }
-.mark { position: absolute; color: var(--sky); text-align: right; line-height: 1.15; font-size: 14px; font-weight: 600; pointer-events: none; transform: translate(-100%, -68%); white-space: nowrap; }
-.mark b { margin-left: 2px; word-spacing: .17em; font: 600 20px/1.1 var(--kufi); }
+.togo { font: 600 32px/1.1 var(--kufi); word-spacing: .17em; text-wrap: balance; }
+.cond { font-size: 15px; margin-top: 6px; }
+.extra { display: block; font-size: 15px; font-weight: 600; text-align: left; margin-top: 2px; }
+#act .go { margin-top: 18px; }
+.notes > * { font-size: 15px; line-height: 1.38; margin-bottom: 14px; }
+.notes p, .notes button { padding-left: 14px; border-left: 3px solid var(--sun); text-align: left; display: block; }
+.notes button { font-weight: 700; min-height: 44px; }
 .hero { font: 600 clamp(35px, 11.5vw, 68px)/.98 var(--kufi); letter-spacing: -.015em; word-spacing: .17em; margin-top: 26px; white-space: nowrap; }
 .expl { font-size: 18px; margin-bottom: 20px; max-width: 24em; }
+.late { animation: late .5s var(--in) 2.5s both; } @keyframes late { from { opacity: 0; transform: translateY(12px); } }
+.swap { animation: swap .3s var(--in) both; } @keyframes swap { from { opacity: 0; } }
+
+#path, #mark { transition: opacity .15s, color .3s; } .noring #path, .noring #mark { opacity: 0; }
 
 /* buttons */
-.go { display: block; width: 100%; min-height: 60px; padding: 8px 12px; border-radius: 12px; background: var(--sun); color: var(--ink); text-align: center; font: 600 21px/1.2 var(--kufi); word-spacing: .12em; transition: transform .15s; }
-.go:active { transform: scale(.985); }
-.go:disabled { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; color: inherit; opacity: .75; cursor: default; }
-.go.dark { background: var(--ink); color: #fff; }
-.go.dark:disabled { background: transparent; color: var(--ink); }
-.btn { min-height: 48px; padding: 8px 18px; border-radius: 10px; font-weight: 700; font-size: 16px; box-shadow: inset 0 0 0 2px currentColor; }
-.btn.main { background: var(--ink); color: #fff; box-shadow: none; }
-.btn:active { opacity: .75; }
-.btn:disabled { opacity: .6; cursor: default; }
+.go { display: block; width: 100%; min-height: 60px; padding: 8px 12px; border-radius: 16px; background: var(--sun); color: var(--ink); text-align: center; font: 600 21px/1.2 var(--kufi); word-spacing: .12em; transition: transform .2s var(--in), background-color .16s, color .1s, opacity .16s; }
+.go:active { transform: scale(.97); opacity: .88; transition-duration: .04s; }
+.go:disabled { background: var(--lift); color: #fff; opacity: .62; cursor: default; transform: none; }
+.btn { min-height: 48px; padding: 8px 18px; border-radius: 12px; font-weight: 700; font-size: 16px; background: var(--lift); }
+.btn:disabled { opacity: .55; cursor: default; }
 .quiet { display: block; width: 100%; min-height: 48px; text-align: center; font-weight: 600; }
+.link { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-align: left; }
+.nb { white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
-.nav { display: flex; justify-content: space-between; margin-top: 8px; }
-.nav button { min-height: 48px; min-width: 44px; font-weight: 600; font-size: 15px; }
-@media (hover: hover) { .nav button:hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; } }
+.nav { display: flex; justify-content: space-between; margin: 6px -14px 0; }
+.nav button { min-height: 60px; min-width: 104px; padding: 0 4px; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 13px; font-weight: 600; }
+.nav svg { width: 24px; height: 24px; }
 
 /* your locks: one strip of desert per lock */
 #tab-locks > .top { position: absolute; left: var(--pad); right: var(--pad); top: max(14px, env(safe-area-inset-top)); z-index: 2; }
+#tab-locks > .top .icon, .night .icon { margin: 0 0 0 -10px; }
 #total { font-size: 15px; font-weight: 600; white-space: nowrap; }
-.strip { display: block; width: 100%; height: 100%; padding: 40px var(--pad) 0; text-align: left; overflow: hidden; }
 #locks li { display: flex; } #locks li:first-child .strip { padding-top: 66px; }
+.strip { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: 100%; padding: 40px var(--pad) 0; text-align: left; overflow: hidden; }
 .strip:focus-visible { outline-offset: -6px; }
-.strip > span { display: block; align-self: start; }
+.strip > span { display: block; align-self: start; width: max-content; max-width: 100%; }
 .strip .n { max-width: 78%; font: 600 21px/1.2 var(--kufi); word-spacing: .17em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip .m { font: 600 50px/1.02 var(--kufi); letter-spacing: -.02em; margin-left: -2px; }
-.strip .s { font-size: 16px; font-weight: 600; margin-top: 3px; }
-.strip { display: flex; flex-direction: column; justify-content: flex-start; }
-.foot { height: 96px; margin-top: -96px; position: relative; padding: 0 var(--pad); max-width: calc(460px + 2 * var(--pad)); display: flex; gap: 24px; align-items: center; }
-.foot .go { flex: 1; width: auto; background: #FFF0B8; } .foot .chip { font-size: 16px; }
+.strip .m { font: 600 46px/1.04 var(--kufi); letter-spacing: -.02em; margin-left: -2px; }
+.strip .s { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.foot { height: 96px; margin-top: -96px; position: relative; padding: 0 var(--pad); max-width: calc(460px + 2 * var(--pad)); display: flex; align-items: center; }
 #pastBox { padding: 0 var(--pad) max(18px, env(safe-area-inset-bottom)); max-width: calc(520px + 2 * var(--pad)); }
-#past button { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; border-top: 1.5px solid rgba(255,255,255,.35); font-weight: 600; }
+#past button { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; border-top: 1px solid var(--hair); font-weight: 600; }
 
-/* a dune's edge */
-.crest { display: block; width: 100%; height: 46px; margin-bottom: -1px; }
-.crest .f { fill: var(--c); }
-.crest .r { fill: none; stroke: var(--ink); vector-effect: non-scaling-stroke; stroke-width: 1.2; }
-.crest .h { fill: none; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 2; opacity: .75; }
-
-/* forms: down through the layers of a dune */
-.night { position: relative; height: 236px; padding: max(14px, env(safe-area-inset-top)) var(--pad) 0; color: #fff; }
-.night h1 { font: 600 46px/1 var(--kufi); letter-spacing: -.015em; word-spacing: .17em; margin-top: 8px; }
-.st { position: relative; background: var(--c); color: var(--ink); padding: 0 var(--pad) 58px; }
-.st > .crest { position: absolute; left: 0; bottom: calc(100% - 1px); height: 44px; pointer-events: none; margin: 0; }
-.st.w { color: #fff; } .st.w > .crest .r { stroke: #fff; }
-.st:last-child { padding-bottom: max(34px, env(safe-area-inset-bottom)); }
-.inner { max-width: 520px; position: relative; padding-top: 10px; }
-.st .inner { display: grid; gap: 14px; }
-.st .inner > * { min-width: 0; }
-.q { font: 600 23px/1.2 var(--kufi); word-spacing: .17em; display: block; padding: 0; }
-.opts { display: flex; justify-content: space-between; gap: 0 12px; max-width: 400px; }
-.opts.few { justify-content: flex-start; gap: 0 26px; }
-.opts button, .opts label { min-height: 46px; min-width: 44px; font-weight: 600; font-size: 17px; border-bottom: 4px solid transparent; border-top: 4px solid transparent; display: grid; place-items: center; position: relative; cursor: pointer; white-space: nowrap; }
-.opts input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
-.opts [aria-pressed="true"], .opts [aria-selected="true"], .opts label:has(input:checked) { border-bottom-color: currentColor; }
-.opts label:has(input:focus-visible) { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 6px; }
-.amt { display: flex; align-items: center; gap: 4px; font: 600 58px/1 var(--kufi); letter-spacing: -.02em; border-bottom: 2px solid currentColor; }
-.amt input { border: 0; background: none; width: 100%; min-width: 0; outline: 0; letter-spacing: inherit; height: 72px; padding: 0; }
-.amt input::placeholder { color: inherit; opacity: .55; }
-.amt:focus-within { border-bottom-width: 4px; margin-bottom: -2px; }
-.amt button { font: 700 17px/1 var(--body); letter-spacing: 0; min-height: 48px; min-width: 48px; text-align: right; }
-.amt.slim { font-size: 34px; } .amt.slim input { height: 54px; }
-.fld { border: 0; border-bottom: 2px solid currentColor; border-radius: 0; background: none; width: 100%; min-height: 50px; font-size: 20px; font-weight: 600; outline: 0; padding: 0; appearance: none; -webkit-appearance: none; }
-.fld:focus { border-bottom-width: 4px; }
-.fld::placeholder { color: inherit; opacity: .8; font-weight: 500; }
+/* forms: you went down into the sand */
+[data-page="new"] #stage::after, [data-page="check"] #stage::after, [data-page="settings"] #stage::after { content: ""; position: absolute; top: 100px; right: 0; bottom: 0; left: 0; background: linear-gradient(transparent, var(--shade) 80px); }
+.night { position: relative; height: 188px; padding: max(8px, env(safe-area-inset-top)) var(--pad) 0; }
+.night h1 { font: 600 44px/1 var(--kufi); letter-spacing: -.015em; word-spacing: .17em; margin-top: 4px; }
+.ground { position: relative; padding: 0 var(--pad) max(28px, env(safe-area-inset-bottom)); max-width: calc(520px + 2 * var(--pad)); display: grid; gap: 34px; }
+.ground > section { display: grid; gap: 14px; } .ground > section > *, .ground > * { min-width: 0; }
+.ground > section + section { border-top: 1px solid var(--hair); padding-top: 28px; }
+#tab-new .ground > section + section { border: 0; padding-top: 0; }
+.q { font: 600 21px/1.2 var(--kufi); word-spacing: .17em; display: block; padding: 0; }
+.seg { display: flex; background: var(--lift); border-radius: 14px; padding: 4px; }
+.seg button, .seg label { flex: 1; min-height: 44px; display: grid; place-items: center; text-align: center; font-weight: 600; font-size: 15px; border-radius: 11px; position: relative; cursor: pointer; transition: background-color .18s, color .18s; }
+.seg input, .pick input { position: absolute; opacity: 0; top: 0; right: 0; bottom: 0; left: 0; cursor: pointer; }
+.seg [aria-selected="true"], .seg label:has(input:checked) { background: var(--sun); color: var(--ink); }
+.seg label:has(input:focus-visible) { outline: 3px solid currentColor; outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 44px; padding: 0 15px; border-radius: 22px; background: var(--lift); font-weight: 600; font-size: 15px; white-space: nowrap; }
+#tab-new .chips { display: grid; grid-template-columns: repeat(4, auto); } #tab-new .chips button { padding: 0 6px; }
+.chips [aria-pressed="true"] { background: var(--sun); color: var(--ink); }
+.amt { display: flex; align-items: center; gap: 4px; font: 600 58px/1 var(--kufi); letter-spacing: -.02em; border-bottom: 2px solid var(--hair); }
+.amt input { border: 0; background: none; width: 100%; min-width: 0; outline: 0; letter-spacing: inherit; height: 72px; padding: 0; caret-color: var(--sun); }
+.amt input::placeholder { color: inherit; opacity: .5; }
+.amt:focus-within { border-color: var(--sun); }
+.fld { border: 0; border-bottom: 2px solid var(--hair); border-radius: 0; background: none; width: 100%; min-height: 50px; font-size: 20px; font-weight: 600; outline: 0; padding: 0; appearance: none; -webkit-appearance: none; }
+.fld:focus { border-color: var(--sun); }
+.fld::placeholder { color: inherit; opacity: .62; font-weight: 500; }
 textarea.fld { font: 15px/1.5 var(--mono); resize: vertical; }
-fieldset { border: 0; padding: 0; min-width: 0; }
-#lkPromise { font: 500 25px/1.22 var(--kufi); word-spacing: .17em; } #lkPromise b { font-weight: 600; }
-.plain { display: grid; gap: 11px; } .plain b { display: inline; }
-.check { display: flex; gap: 14px; align-items: flex-start; font-weight: 600; line-height: 1.35; cursor: pointer; padding: 8px 0; }
-.check input { appearance: none; -webkit-appearance: none; width: 26px; height: 26px; border: 2px solid currentColor; border-radius: 7px; flex: none; cursor: pointer; }
-.check input:checked { background: currentColor; box-shadow: inset 0 0 0 4px var(--c); }
+.date { position: relative; border-bottom: 2px solid var(--hair); min-height: 50px; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 600; }
+.date input { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .date input::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
+.date:focus-within { border-color: var(--sun); } .date u { font-size: 15px; text-underline-offset: 4px; }
+#lkPromise { font: 500 27px/1.22 var(--kufi); word-spacing: .17em; } #lkPromise b { font-weight: 600; color: #FFD592; }
+.plain { display: grid; gap: 12px; }
+.check { display: flex; gap: 14px; align-items: flex-start; font-weight: 600; line-height: 1.35; cursor: pointer; padding: 9px 0; }
+.check input { appearance: none; -webkit-appearance: none; width: 28px; height: 28px; border: 2px solid currentColor; border-radius: 9px; flex: none; cursor: pointer; margin-top: -2px; }
+.check input:checked { background: var(--sun) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231C1019' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.500 10.500l3.800 3.800 7.200-8'/%3E%3C/svg%3E") center/20px no-repeat; border-color: var(--sun); }
 .check input:disabled { opacity: .5; }
-#lkProblems { display: grid; gap: 6px; } #lkProblems .warn { color: #FFC2A8; font-weight: 700; } #lkProblems .hot { color: #FFD592; }
-.steps { display: grid; gap: 10px; }
-.steps div { display: flex; gap: 12px; align-items: center; }
-.steps div::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
-.steps .doing { font-weight: 700; } .steps .doing::before { border-color: #FFD592; } .steps .done::before { background: #FFD592; border-color: #FFD592; }
+.msgs { display: grid; gap: 6px; } .msgs:empty { display: none; } .warn { color: #FFC2A8; font-weight: 700; } .hot { color: #FFD592; }
 
-/* settings and facts */
-.facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 11px 0; border-top: 1.5px solid rgba(28,16,25,.35); }
-.facts > div:first-child { border-top: 0; }
+/* facts */
+.facts > div, .hist li { display: flex; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--hair); }
+.facts > div:first-child, .hist li:first-child { border-top: 0; }
 .facts dt { flex: none; } .facts dd { text-align: right; font-weight: 700; min-width: 0; }
-.w .facts > div { border-color: rgba(255,255,255,.35); }
+.hist li { align-items: baseline; gap: 12px; } .hist li b { margin-left: auto; font-variant-numeric: tabular-nums; }
 details > summary { cursor: pointer; list-style: none; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::after { content: ""; width: 10px; height: 10px; margin: 0 4px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s var(--ease); flex: none; }
+details > summary::after { content: ""; width: 9px; height: 9px; margin: 0 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s var(--in); flex: none; }
 details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .stack { display: grid; gap: 14px; padding-bottom: 8px; } .stack > * { min-width: 0; }
 .checks { display: grid; gap: 5px; font-size: 15px; } .checks .bad { font-weight: 700; color: #FFC2A8; }
-.note { padding-left: 14px; border-left: 3px solid currentColor; }
+.note { padding-left: 14px; border-left: 3px solid var(--sun); }
 .warnbox { font-weight: 700; }
 pre { font: 12px/1.6 var(--mono); overflow-x: auto; } pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; } pre:empty { display: none; }
 
-/* a dune that rises in front: every sheet */
-.sheet { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; color: var(--ink); --c: var(--sheet); }
-.sheet.shade { background: rgba(28,12,22,.55); }
-.sheet > .crest { flex: none; }
-.sheet > .body { background: var(--c); padding: 6px var(--pad) max(14px, env(safe-area-inset-bottom)); max-height: 84vh; overflow: auto; overscroll-behavior: contain; }
-.sheet .inner { display: grid; gap: 12px; padding-top: 0; } .sheet .inner > * { min-width: 0; }
-.sheet h2 { font: 600 30px/1.1 var(--kufi); word-spacing: .17em; outline: 0; overflow-wrap: anywhere; }
+/* a sheet: the dune rises and its sand carries the controls. No box, no veil. */
+.sheet { position: fixed; top: 0; right: 0; bottom: var(--kb, 0px); left: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.sheet > .body { pointer-events: auto; position: relative; padding: 34px var(--pad) max(12px, env(safe-area-inset-bottom)); max-height: calc(100% - 20px); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.sheet::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tall, 60vh) - 6px); pointer-events: none; background: linear-gradient(transparent, var(--shade) 90px); opacity: .86; transform: translateY(var(--drag, 0px)); }
+.sheet.settling::before, .sheet.settling > .body { transition: transform .26s var(--in); }
+.sheet.over::before { opacity: 1; background: linear-gradient(transparent, var(--shade) 44px); }
+.sheet.leaving { display: flex !important; } .sheet.leaving > .body { pointer-events: none; }
+.sheet .inner { display: grid; gap: 14px; max-width: 520px; } .sheet .inner > * { min-width: 0; }
+.sheet h2 { font: 600 28px/1.12 var(--kufi); word-spacing: .17em; outline: 0; overflow-wrap: anywhere; }
+.sheet .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } .sheet .head h2 { padding-top: 7px; }
+.sheet .head .icon svg { width: 20px; height: 20px; stroke-width: 2.200; }
 .pane { display: grid; gap: 12px; } .pane > * { min-width: 0; }
-.addr { font: 700 16px/1.45 var(--mono); overflow-wrap: anywhere; }
-.qr { background: #fff; padding: 12px; width: max-content; } .qr img { display: block; width: 200px; height: 200px; image-rendering: pixelated; }
-ol.exsteps { counter-reset: n; display: grid; gap: 16px; }
-ol.exsteps li { counter-increment: n; position: relative; padding-left: 34px; } ol.exsteps li::before { content: counter(n); position: absolute; left: 0; top: -3px; font: 600 23px/1.3 var(--kufi); }
-ol.exsteps li > * + * { margin-top: 8px; }
-.hist li { display: flex; gap: 12px; align-items: baseline; padding: 11px 0; border-top: 1.5px solid rgba(28,16,25,.35); } .hist li:first-child { border-top: 0; }
-.hist li b { margin-left: auto; }
+#depSheet .amt { border: 0; font-size: 68px; margin-left: -2px; } #depSheet .amt input { height: 70px; }
+#depSheet .inner { gap: 10px; } #depTitle { font-size: 24px; } #depWallet { gap: 6px; } #depChips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wait { height: 3px; border-radius: 2px; background: var(--hair); overflow: hidden; } .wait::after { content: ""; display: block; width: 30%; height: 100%; border-radius: 2px; background: var(--sun); animation: wait 1.6s cubic-bezier(.4,0,.2,1) infinite; }
+@keyframes wait { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+.hint { min-height: 46px; font-size: 15px; font-weight: 600; } .hint span { display: block; font-weight: 500; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -12px 4px; }
+.keys button { height: 49px; display: grid; place-items: center; font: 500 27px/1 var(--kufi); border-radius: 14px; }
+.keys button:active { background: var(--lift); opacity: 1; } .keys svg { width: 28px; height: 22px; }
+.addr { font: 700 17px/1.5 var(--mono); overflow-wrap: anywhere; }
+.qr { background: #fff; padding: 12px; width: max-content; border-radius: 12px; } .qr img { display: block; width: 190px; height: 190px; image-rendering: pixelated; }
 #exWatch.got { font: 600 21px/1.25 var(--kufi); word-spacing: .12em; }
-
-#waitBar { position: fixed; inset: auto 12px calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 30; max-width: 456px; margin: 0 auto; background: var(--ink); color: #fff; border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
-#waitBar b { font: 600 21px/1.2 var(--kufi); word-spacing: .12em; }
-#waitBar span { display: block; margin-top: 4px; font-size: 15px; }
-#waitBar .btn.main { background: #FFD592; color: var(--ink); }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: #FFF0CF; color: var(--ink); border-radius: 12px; padding: 14px 18px; font-weight: 600; width: max-content; max-width: calc(100% - 32px); overflow-wrap: anywhere; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top, 0px)); z-index: 40; background: #FFF0CF; color: var(--ink); border-radius: 14px; padding: 14px 18px; font-weight: 600; width: max-content; max-width: calc(100% - 32px); overflow-wrap: anywhere; animation: drop .34s var(--in); }
+@keyframes drop { from { transform: translate(-50%, -80px); } }
 body.broken main::before { content: "Safety check failed: this copy of the app does not match the tested code. Do not use it."; display: block; background: #8E1616; color: #fff; padding: 14px var(--pad); font-weight: 700; }
 
-@media (max-height: 700px) { .money { margin-top: 4px; } .togo { font-size: 25px; } .cond { margin-bottom: 10px; } .go { min-height: 54px; } .nav { margin-top: 2px; } .worth { font-size: 18px; margin-top: 4px; } .hero { margin-top: 12px; } .expl { font-size: 16px; } .place { gap: 90px; } }
-@media (max-width: 350px) { :root { --pad: 18px; } .nav button { font-size: 14px; } .cond { font-size: 14px; } .strip .m { font-size: 36px; } .strip .n { font-size: 19px; } .strip .s { font-size: 15px; margin-top: 0; } .opts button, .opts label { font-size: 16px; } }
+/* going from screen to screen: forms rise out of the sand and sink back, your locks are the same desert from further away */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: var(--move); mix-blend-mode: normal; }
+::view-transition-group(lname), ::view-transition-group(lmoney) { animation-duration: .32s; animation-timing-function: var(--move); }
+[data-vt="down"]::view-transition-new(root) { animation: rise .34s var(--in) both; } [data-vt="down"]::view-transition-old(root) { animation: away .34s var(--in) both; }
+[data-vt="up"]::view-transition-old(root) { animation: sink .24s var(--out) both; z-index: 2; } [data-vt="up"]::view-transition-new(root) { animation: near .3s var(--in) both; }
+@keyframes rise { from { transform: translateY(100%); } } @keyframes sink { to { transform: translateY(100%); } }
+@keyframes away { to { transform: translateY(-12%); } } @keyframes near { from { transform: translateY(-12%); } }
+
+@media (max-height: 700px) { .money { margin-top: 4px; } .togo { font-size: 26px; } .go { min-height: 54px; } #act .go { margin-top: 12px; } .nav button { min-height: 52px; } .hero { margin-top: 12px; } .expl { font-size: 16px; } .place { gap: 90px; } .sheet > .body { padding-top: 22px; } .keys button { height: 44px; } #depSheet .amt { font-size: 54px; } #depSheet .amt input { height: 56px; } }
+@media (max-width: 350px) { #total { font-size: 13px; } #tab-locks .name { font-size: 20px; } :root { --pad: 18px; } .cond, .extra { font-size: 14px; } .strip .m { font-size: 36px; } .strip .n { font-size: 19px; } .nav button { min-width: 88px; } }
 @media (min-width: 800px) { :root { --pad: 56px; } .place { padding-top: 32px; padding-bottom: 32px; } .money { font-size: 112px; } }
-@media (prefers-reduced-motion: no-preference) {
-  .sheet:not([hidden]) > * { animation: rise .5s var(--ease); } @keyframes rise { from { transform: translateY(70vh); } }
-  .sheet.shade:not([hidden]) { animation: dusk .3s; } @keyframes dusk { from { background: transparent; } }
-}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .12s !important; animation-duration: .12s !important; animation-delay: 0s !important; } #pic, #pic * { transition: none !important; } .wait::after { animation: none; } }
 </style>
 </head>
 <body data-page="home">
-<div id="stage" aria-hidden="true"><canvas id="land"></canvas><canvas id="air"></canvas><svg id="path"></svg></div>
+<div id="stage" aria-hidden="true"><div id="pic"><svg id="path"></svg><p id="mark" hidden></p></div></div>
 <main id="main">
   <!-- HOME -->
   <div id="tab-home">
-    <div id="welcome" class="place">
-      <header class="sky"><div class="top"><span class="name">TimeVault</span></div><h1 class="hero" data-sky>Put it away<br>until it’s enough.</h1></header>
+    <div id="welcome" class="place" hidden>
+      <header class="sky"><div class="top"><span class="name">TimeVault</span><button class="icon" data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div><h1 class="hero" data-sky>Put it away<br>until it’s enough.</h1></header>
       <section class="sand">
         <p class="expl">Lock USDC or USDT until a goal or a date you choose. Then it goes back to your own wallet, and only there.</p>
         <button class="go" data-connect>Connect wallet</button>
-        <nav class="nav"><button data-info="need">What you need first</button><button data-tab="settings">Settings</button></nav>
+        <button class="quiet" data-info="need">What you need first</button>
       </section>
     </div>
     <div id="homeMain" class="place" hidden>
-      <header class="sky"><div class="top"><h1 class="name" id="lockTitle"></h1><button class="chip" id="netPill">Connect</button></div><div id="focus" data-sky></div></header>
-      <p class="mark" id="mark" hidden></p>
+      <header class="sky"><div class="top"><h1 class="name" id="lockTitle"></h1><button class="chip" id="netPill">Connect</button><button class="icon" id="gearBtn" data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button></div><div class="dots" id="dots" aria-hidden="true" hidden></div><div id="focus" data-sky></div></header>
       <section class="sand">
         <div class="notes">
-          <p id="offline" hidden>Can't reach Arbitrum right now. These are the last numbers the app saw. Your money is not affected.</p>
+          <p id="offline" hidden></p>
+          <p id="runNote" role="status" hidden></p>
           <p id="gasHint" hidden>Your wallet needs a little ETH on Arbitrum One, about $1, to pay network fees.</p>
           <p id="recoveryNote" role="status" hidden></p>
           <div id="lockNotes"></div>
         </div>
         <div id="act"></div>
-        <nav class="nav"><button data-info="hist" data-lock>Deposits</button><button data-info="lock" data-lock>Lock details</button><button id="newBtn" data-tab="new">New lock</button><button id="gearBtn" data-tab="settings">Settings</button></nav>
+        <nav class="nav"><button data-info="hist" data-lock><svg viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 20h15"/></svg>Deposits</button><button data-info="lock" data-lock><svg viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8.200 10.500V7.800a3.800 3.800 0 0 1 7.600 0v2.700"/></svg>Lock details</button><button id="allBtn" data-tab="locks"><svg viewBox="0 0 24 24"><path d="M3 9.500c3-3.500 6-3.500 9 0s6 3.500 9 0M3 16c3-3.500 6-3.500 9 0s6 3.500 9 0"/></svg>All locks</button><button id="newBtn" data-tab="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New lock</button></nav>
       </section>
     </div>
   </div>
 
   <!-- YOUR LOCKS -->
   <div id="tab-locks" hidden>
-    <div class="top"><h1 class="name">Your locks</h1><span id="total"></span></div>
+    <div class="top"><button class="icon" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h1 class="name">Your locks</h1><span id="total"></span></div>
     <ul id="locks"></ul>
-    <div class="foot"><button class="go" data-tab="new">New lock</button><button class="chip" data-back>Back</button></div>
+    <div class="foot"><button class="go" id="newBtn2" data-tab="new">New lock</button></div>
     <details id="pastBox" hidden><summary id="pastSum"></summary><ul id="past"></ul></details>
   </div>
 
-  <!-- NEW LOCK -->
+  <!-- NEW LOCK: set it up -->
   <div id="tab-new" hidden>
-    <header class="night"><button class="chip" data-back>Cancel</button><h1>New lock</h1></header>
-    <section class="st" style="--c:#F8BC82"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="inner">
-      <div class="opts few" role="radiogroup" aria-label="When it opens">
-        <label><input type="radio" name="lkType" id="typeGoal" checked>Open at a goal</label>
-        <label><input type="radio" name="lkType" id="typeDate">Open on a date</label>
-      </div>
-      <div id="goalField">
-        <label class="q" for="lkGoal">Goal</label>
-        <div class="amt"><span>$</span><input id="lkGoal" inputmode="decimal" placeholder="1000" autocomplete="off"></div>
-        <div class="opts"><button type="button" data-goal="500">$500</button><button type="button" data-goal="1000">$1,000</button><button type="button" data-goal="5000">$5,000</button><button type="button" data-goal="10000">$10,000</button></div>
-      </div>
-    </div></section>
-    <section class="st" style="--c:#EE9C62"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 12C90 38 130 30 200 14S330 18 400 38V46H0Z"/><path class="h" d="M0 12C90 38 130 30 200 14S330 18 400 38"/><path class="r" d="M0 16.4C90 40.6 130 33.2 200 18.3S330 22 400 40.6" opacity="0.34"/><path class="r" d="M0 19.9C90 42.2 130 35.4 200 21.6S330 25 400 42.2" opacity="0.27"/><path class="r" d="M0 24.3C90 44.9 130 38.5 200 25.9S330 29.1 400 44.9" opacity="0.2"/><path class="r" d="M0 29.8C90 48.5 130 42.7 200 31.2S330 34.1 400 48.5" opacity="0.13"/></svg><div class="inner">
-      <label class="q" for="lkDate" id="dateLabel">Backup date</label>
-      <p id="dateHint">If you never reach the goal, it opens on this date anyway.</p>
-      <div class="opts"><button type="button" data-months="6">6 months</button><button type="button" data-months="12">1 year</button><button type="button" data-months="24">2 years</button><button type="button" data-months="60">5 years</button></div>
-      <input class="fld" id="lkDate" type="date">
-    </div></section>
-    <section class="st" style="--c:#D97F4C"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 30C90 10 130 34 200 16S330 12 400 34V46H0Z"/><path class="h" d="M0 30C90 10 130 34 200 16S330 12 400 34"/><path class="r" d="M0 33.2C90 14.6 130 36.9 200 20.2S330 16.4 400 36.9" opacity="0.34"/><path class="r" d="M0 35.4C90 18.2 130 38.8 200 23.3S330 19.9 400 38.8" opacity="0.27"/><path class="r" d="M0 38.5C90 22.7 130 41.7 200 27.5S330 24.3 400 41.7" opacity="0.2"/><path class="r" d="M0 42.7C90 28.3 130 45.6 200 32.6S330 29.8 400 45.6" opacity="0.13"/></svg><div class="inner">
-      <fieldset><legend class="q">Coin</legend>
-        <div class="opts few"><label><input type="radio" name="lkCoin" value="USDC" id="coinUSDC" checked>USDC</label><label><input type="radio" name="lkCoin" value="USDT" id="coinUSDT">USDT</label></div>
-      </fieldset>
-      <div>
-        <label class="q" for="lkAmount" id="amountLabel">Add money now (optional)</label>
-        <div class="amt slim"><span>$</span><input id="lkAmount" inputmode="decimal" placeholder="0" autocomplete="off"><button id="lkMax" type="button">All</button></div>
-        <p id="lkBal" style="margin-top:8px"></p>
-      </div>
-      <div><label class="q" for="lkName">Name (optional)</label><input class="fld" id="lkName" maxlength="40" placeholder="New car" autocomplete="off"></div>
-    </div></section>
-    <section class="st w" style="--c:#7A3A2C"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 16C90 28 130 8 200 34S330 22 400 10V46H0Z"/><path class="h" d="M0 16C90 28 130 8 200 34S330 22 400 10"/><path class="r" d="M0 20.2C90 31.3 130 12.7 200 36.9S330 25.7 400 14.6" opacity="0.34"/><path class="r" d="M0 23.3C90 33.6 130 16.4 200 38.8S330 28.5 400 18.2" opacity="0.27"/><path class="r" d="M0 27.5C90 37 130 21.2 200 41.7S330 32.2 400 22.7" opacity="0.2"/><path class="r" d="M0 32.6C90 41.3 130 26.9 200 45.6S330 37 400 28.3" opacity="0.13"/></svg><div class="inner">
-      <p id="lkPromise"></p>
+    <header class="night"><button class="icon" data-back aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h1>New lock</h1></header>
+    <div class="ground">
+      <section>
+        <label class="q" for="lkName">What is it for?</label>
+        <input class="fld" id="lkName" maxlength="40" placeholder="New car" autocomplete="off" enterkeyhint="done">
+      </section>
+      <section>
+        <div class="seg" role="radiogroup" aria-label="When it opens">
+          <label><input type="radio" name="lkType" id="typeGoal" checked>Open at a goal</label>
+          <label><input type="radio" name="lkType" id="typeDate">Open on a date</label>
+        </div>
+        <div id="goalField" class="stack">
+          <div class="amt"><span>$</span><input id="lkGoal" aria-label="Goal" inputmode="decimal" placeholder="1000" autocomplete="off" enterkeyhint="done"></div>
+          <div class="chips"><button type="button" data-goal="500">$500</button><button type="button" data-goal="1000">$1,000</button><button type="button" data-goal="5000">$5,000</button><button type="button" data-goal="10000">$10,000</button></div>
+        </div>
+      </section>
+      <section>
+        <label class="q" for="lkDate" id="dateLabel">Backup date</label>
+        <p id="dateHint">If you never reach the goal, it opens on this date anyway.</p>
+        <div class="chips"><button type="button" data-months="6">6 months</button><button type="button" data-months="12">1 year</button><button type="button" data-months="24">2 years</button><button type="button" data-months="60">5 years</button></div>
+        <div class="date"><span id="dateText"></span><u>Change</u><input id="lkDate" type="date"></div>
+        <p id="lkPace" class="hot" hidden></p>
+      </section>
+      <section>
+        <h2 class="q">Coin</h2>
+        <div class="seg" role="radiogroup" aria-label="Coin"><label><input type="radio" name="lkCoin" value="USDC" id="coinUSDC" checked>USDC</label><label><input type="radio" name="lkCoin" value="USDT" id="coinUSDT">USDT</label></div>
+        <p id="lkBal"></p>
+      </section>
+      <div class="stack"><ul id="lkProblems" class="msgs" role="status"></ul><button class="go" id="lkNext" disabled>Next</button></div>
+    </div>
+  </div>
+
+  <!-- NEW LOCK: check it -->
+  <div id="tab-check" hidden>
+    <header class="night"><button class="icon" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h1>Check it</h1></header>
+    <div class="ground">
+      <section><p id="lkPromise"></p></section>
+      <section>
       <ul class="plain">
         <li><b>There is no early exit</b>, not even in an emergency. Keep 1 to 2 months of spending outside.</li>
         <li><b>Only send this lock its own coin, on Arbitrum One.</b> Anything else sent to it is lost forever.</li>
         <li id="anyoneRule"><b>Anyone can add to it.</b> If someone else fills the goal, it opens early, but it still only pays you.</li>
       </ul>
-    </div></section>
-    <section class="st w" style="--c:#3B1A22"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="inner">
-      <label class="check"><input type="checkbox" id="lkAgree"><span>I understand nobody can open this early, including me.</span></label>
-      <ul id="lkProblems" role="status"></ul>
-      <button class="go" id="lkGo" disabled>Create lock</button>
-      <div class="steps" id="lkSteps" hidden><div id="st1">Create the lock (approve in your wallet)</div><div id="st2">Check the new lock is genuine</div><div id="st3"></div></div>
-    </div></section>
+        <label class="check"><input type="checkbox" id="lkAgree"><span>I understand nobody can open this early, including me.</span></label>
+        <p id="lkWho">Connect your wallet to create the lock.</p>
+        <button class="go" id="lkGo" disabled>Create lock</button>
+        <p class="small">No money moves yet. You add your first money right after.</p>
+      </section>
+    </div>
   </div>
 
   <!-- SETTINGS -->
   <div id="tab-settings" hidden>
-    <header class="night"><button class="chip" data-back>Back</button><h1>Settings</h1></header>
-    <section class="st" style="--c:#F8BC82"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="inner">
+    <header class="night"><button class="icon" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><h1>Settings</h1></header>
+    <div class="ground">
+    <section>
       <h2 class="q">Wallet</h2>
       <dl class="facts" id="walletFacts"></dl>
-      <div class="row"><button class="btn main" data-connect>Connect wallet</button><button class="btn" id="copyMine" hidden>Copy my address</button></div>
-      <div id="remindBox" class="stack" hidden>
-        <h2 class="q">Reminders</h2>
-        <p id="notifyNote">Get a notification the day before a lock opens, and when it opens.</p>
-        <div class="row"><button class="btn" id="notifyBtn">Turn on reminders</button></div>
-      </div>
-    </div></section>
-    <section class="st" style="--c:#EE9C62"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 12C90 38 130 30 200 14S330 18 400 38V46H0Z"/><path class="h" d="M0 12C90 38 130 30 200 14S330 18 400 38"/><path class="r" d="M0 16.4C90 40.6 130 33.2 200 18.3S330 22 400 40.6" opacity="0.34"/><path class="r" d="M0 19.9C90 42.2 130 35.4 200 21.6S330 25 400 42.2" opacity="0.27"/><path class="r" d="M0 24.3C90 44.9 130 38.5 200 25.9S330 29.1 400 44.9" opacity="0.2"/><path class="r" d="M0 29.8C90 48.5 130 42.7 200 31.2S330 34.1 400 48.5" opacity="0.13"/></svg><div class="inner">
-      <h2 class="q">Dinar price</h2>
-      <p id="rateInfo"></p>
-      <p class="small">Read automatically from the Telegram channel <a href="https://t.me/dollar_ly" target="_blank" rel="noopener noreferrer">t.me/dollar_ly</a>. It is only shown for your information. It never changes a lock, a deposit or a withdrawal.</p>
-    </div></section>
-    <section class="st" style="--c:#D97F4C"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 30C90 10 130 34 200 16S330 12 400 34V46H0Z"/><path class="h" d="M0 30C90 10 130 34 200 16S330 12 400 34"/><path class="r" d="M0 33.2C90 14.6 130 36.9 200 20.2S330 16.4 400 36.9" opacity="0.34"/><path class="r" d="M0 35.4C90 18.2 130 38.8 200 23.3S330 19.9 400 38.8" opacity="0.27"/><path class="r" d="M0 38.5C90 22.7 130 41.7 200 27.5S330 24.3 400 41.7" opacity="0.2"/><path class="r" d="M0 42.7C90 28.3 130 45.6 200 32.6S330 29.8 400 45.6" opacity="0.13"/></svg><div class="inner">
+      <div class="row"><button class="btn" id="copyMine" hidden>Copy my address</button><button class="btn" data-connect>Connect wallet</button></div>
+    </section>
+    <section id="remindBox" hidden>
+      <h2 class="q">Reminders</h2>
+      <p id="notifyNote">Get a notification the day before a lock opens, and when it opens.</p>
+      <div class="row"><button class="btn" id="notifyBtn">Turn on reminders</button></div>
+    </section>
+    <section>
       <h2 class="q">Missing a lock?</h2>
       <p>Your locks live on the blockchain, not in this app. If one isn't showing, search for it.</p>
-      <div class="row"><button class="btn main" id="findBtn">Find my locks</button><button class="btn" id="exportBtn">Save a backup list</button></div>
+      <div class="row"><button class="btn" id="findBtn">Find my locks</button><button class="btn" id="exportBtn">Save a backup list</button></div>
       <p class="note" id="findNote" role="status" hidden></p>
       <details><summary>Add one by hand</summary>
         <div class="stack">
@@ -307,8 +324,8 @@ body.broken main::before { content: "Safety check failed: this copy of the app d
           <input type="file" accept=".json,application/json" id="backupFile" hidden>
         </div>
       </details>
-    </div></section>
-    <section class="st w" style="--c:#7A3A2C"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 16C90 28 130 8 200 34S330 22 400 10V46H0Z"/><path class="h" d="M0 16C90 28 130 8 200 34S330 22 400 10"/><path class="r" d="M0 20.2C90 31.3 130 12.7 200 36.9S330 25.7 400 14.6" opacity="0.34"/><path class="r" d="M0 23.3C90 33.6 130 16.4 200 38.8S330 28.5 400 18.2" opacity="0.27"/><path class="r" d="M0 27.5C90 37 130 21.2 200 41.7S330 32.2 400 22.7" opacity="0.2"/><path class="r" d="M0 32.6C90 41.3 130 26.9 200 45.6S330 37 400 28.3" opacity="0.13"/></svg><div class="inner">
+    </section>
+    <section>
       <h2 class="q">Safety</h2>
       <p class="note warnbox" id="selfBanner" hidden>Safety check failed. This copy of the app doesn't match the tested code. Don't use it to move money.</p>
       <ul class="plain">
@@ -330,65 +347,78 @@ body.broken main::before { content: "Safety check failed: this copy of the app d
           <details><summary>Date lock contract (OpenZeppelin)</summary><pre>{{TT_SOURCE_HTML}}</pre></details>
         </div>
       </details>
-    </div></section>
+    </section>
+    </div>
   </div>
 </main>
 
-<div class="sheet shade" id="qrBox" hidden role="dialog" aria-modal="true" aria-labelledby="wcTitle"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="body"><div class="inner">
-  <h2 id="wcTitle">Connect your wallet</h2>
+<div class="sheet" id="qrBox" hidden role="dialog" aria-modal="true" aria-labelledby="wcTitle"><div class="body"><div class="inner">
+  <div class="head"><h2 id="wcTitle">Connect your wallet</h2><button class="icon" id="cancelWc" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M3 3l14 14M17 3 3 17"/></svg></button></div>
   <p>Approve the connection in your wallet, then come back here.</p>
-  <button class="go dark" id="openWallet">Open my wallet app</button>
+  <button class="go" id="openWallet">Open my wallet app</button>
   <div class="qr" id="qr"></div>
   <p class="small">Nothing opened? Copy the link and paste it into your wallet's WalletConnect or scan screen.</p>
-  <div class="row"><button class="btn" id="copyUri">Copy link</button><button class="btn" id="cancelWc">Cancel</button></div>
+  <button class="btn" id="copyUri">Copy link</button>
 </div></div></div>
 
-<div class="sheet shade" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cfTitle"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="body"><div class="inner">
-  <h2 id="cfTitle"></h2>
-  <p id="cfText"></p>
-  <p class="small" id="cfLead"></p>
-  <div class="addr" id="cfAddr"></div>
-  <p class="small">If your wallet shows a different address, reject it there.</p>
-  <button class="go dark" id="cfGo">Continue to my wallet</button>
-  <button class="quiet" id="cfNo">Cancel</button>
-</div></div></div>
-
-<div class="sheet" id="depSheet" hidden role="dialog" aria-modal="true" aria-labelledby="depTitle"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="body"><div class="inner">
-  <h2 id="depTitle">Add money</h2>
-  <div class="opts few" role="tablist"><button role="tab" id="depTabWallet" aria-selected="true">From my wallet</button><button role="tab" id="depTabEx" aria-selected="false">From an exchange</button></div>
+<div class="sheet" id="depSheet" hidden role="dialog" aria-modal="true" aria-labelledby="depTitle"><div class="body"><div class="inner">
+  <div class="head"><h2 id="depTitle"></h2><button class="icon" id="depClose" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M3 3l14 14M17 3 3 17"/></svg></button></div>
+  <div class="seg" role="tablist"><button role="tab" id="depTabWallet" aria-selected="true">From my wallet</button><button role="tab" id="depTabEx" aria-selected="false">From an exchange</button></div>
   <div id="depWallet" class="pane">
-    <div class="amt"><span>$</span><input id="depAmount" aria-label="Amount" inputmode="decimal" placeholder="0" autocomplete="off"><button id="depMax" type="button">All</button></div>
-    <p class="small" id="depBal"></p>
-    <button class="go dark" id="depGo">Add money</button>
-    <button class="quiet" id="depClose">Cancel</button>
+    <div class="amt"><span>$</span><input id="depAmount" aria-label="Amount" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+    <div class="chips" id="depChips"></div>
+    <p class="hint" id="depBal" role="status"></p>
+    <div class="keys"><button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key=".">.</button><button type="button" data-key="0">0</button><button type="button" data-key="del" aria-label="Delete"><svg viewBox="0 0 28 22"><path d="M9 2h15a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9l-7-9zM13 7.500l7 7M20 7.500l-7 7"/></svg></button></div>
+    <button class="go" id="depGo">Add money</button>
   </div>
   <div id="depEx" class="pane" hidden>
     <p class="note warnbox">A mistake here can't be undone. The wrong coin or network means the money is lost forever.</p>
-    <ol class="exsteps">
-      <li>On the exchange, choose Withdraw and pick the coin <b id="exCoin">USDC</b>.</li>
-      <li>Pick the network <b>Arbitrum One</b>.</li>
-      <li><span>Check that the token contract the exchange shows is exactly this one. If it says USDC.e or bridged, or you can't check it, stop.</span>
-        <div class="addr" id="exContract"></div>
-        <label class="check"><input type="checkbox" id="exAgree" disabled><span>The network is Arbitrum One and the contract matches.</span></label></li>
-      <li><span>Send to this lock address. Copy it only from here, never from your history.</span>
-        <div class="addr" id="exAddr"></div>
-        <p class="small" id="exOpens"></p>
-        <div class="row"><button class="btn" id="exCopy">Copy address</button><button class="btn" id="exQrBtn">Show QR code</button></div>
-        <div class="qr" id="exQr" hidden></div></li>
-      <li>Send $5 first and wait for it to show up here.</li>
-    </ol>
-    <p class="note" id="exWatch" role="status">Waiting for money to arrive…</p>
-    <button class="quiet" id="exClose">Done</button>
+    <div class="pane" data-ex="1">
+      <p>On the exchange, choose Withdraw. Pick exactly these:</p>
+      <dl class="facts"><div><dt>Coin</dt><dd id="exCoin">USDC</dd></div><div><dt>Network</dt><dd>Arbitrum One</dd></div></dl>
+    </div>
+    <div class="pane" data-ex="2" hidden>
+      <p>Check that the token contract the exchange shows is exactly this one. If it says USDC.e or bridged, or you can't check it, stop.</p>
+      <div class="addr" id="exContract"></div>
+      <label class="check"><input type="checkbox" id="exAgree" disabled><span>The network is Arbitrum One and the contract matches.</span></label>
+    </div>
+    <div class="pane" data-ex="3" hidden>
+      <p>Send to this lock address. Copy it only from here, never from your history. <b>Send $5 first</b> and wait for it to show up here.</p>
+      <div class="addr" id="exAddr"></div>
+      <div class="row"><button class="btn" id="exCopy">Copy address</button><button class="btn" id="exQrBtn">Show QR code</button></div>
+      <div class="qr" id="exQr" hidden></div>
+      <p class="small" id="exOpens"></p>
+      <p class="note" id="exWatch" role="status">Waiting for money to arrive…</p>
+    </div>
+    <p id="exState" role="status"></p>
+    <button class="go" id="exNext">Next</button>
   </div>
 </div></div></div>
 
-<div class="sheet shade" id="info" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle"><svg class="crest" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 34C90 6 130 24 200 20S330 38 400 30V46H0Z"/><path class="h" d="M0 34C90 6 130 24 200 20S330 38 400 30"/><path class="r" d="M0 36.9C90 10.9 130 27.6 200 23.9S330 40.6 400 33.2" opacity="0.34"/><path class="r" d="M0 38.8C90 14.7 130 30.2 200 26.8S330 42.2 400 35.4" opacity="0.27"/><path class="r" d="M0 41.7C90 19.6 130 33.8 200 30.6S330 44.9 400 38.5" opacity="0.2"/><path class="r" d="M0 45.6C90 25.4 130 38.4 200 35.5S330 48.5 400 42.7" opacity="0.13"/></svg><div class="body"><div class="inner">
-  <h2 id="infoTitle"></h2>
-  <div class="pane" id="infoBody"></div>
-  <button class="quiet" id="infoClose">Close</button>
+<div class="sheet" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cfTitle"><div class="body"><div class="inner">
+  <div class="head"><h2 id="cfTitle"></h2></div>
+  <dl class="facts" id="cfFacts"></dl>
+  <p id="cfText"></p>
+  <p id="cfLead"></p>
+  <div class="addr" id="cfAddr"></div>
+  <p class="hot">If your wallet shows a different address, reject it there.</p>
+  <div><button class="go" id="cfGo">Continue to my wallet</button>
+  <button class="quiet" id="cfNo">Cancel</button></div>
 </div></div></div>
 
-<div id="waitBar" hidden role="status"><div><b>Approve in your wallet</b><span id="wbSub"></span></div><div class="row"><button class="btn main" id="wbOpen">Open wallet</button><button class="btn" id="wbStop" hidden>Stop waiting</button></div></div>
+<div class="sheet" id="waitBar" hidden role="dialog" aria-modal="true" aria-labelledby="wbTitle"><div class="body"><div class="inner">
+  <div class="head"><h2 id="wbTitle"></h2></div>
+  <div class="wait" aria-hidden="true"></div>
+  <p id="wbSub" role="status"></p>
+  <div><button class="go" id="wbOpen">Open wallet</button>
+  <button class="quiet" id="wbStop" hidden>Stop waiting</button></div>
+</div></div></div>
+
+<div class="sheet" id="info" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle"><div class="body"><div class="inner">
+  <div class="head"><h2 id="infoTitle"></h2><button class="icon" id="infoClose" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M3 3l14 14M17 3 3 17"/></svg></button></div>
+  <div class="pane" id="infoBody"></div>
+</div></div></div>
+
 <div id="toast" hidden role="status"></div>
 
 <script>{{SHIM}}</script>

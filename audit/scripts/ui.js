@@ -27,11 +27,12 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
   for (const t of [USDC, USDT]) for (const w of [me, exchange]) await mint(t, w, 20000);
   const balance = async (t, who) => Number(BigInt(await send('eth_call', [{ to: t, data: '0x70a08231' + word(who) }, 'latest']))) / 1e6;
 
-  const down = new Set(); let walletMode = 'ok', asked = 0, price = { base: 'USD', quote: 'LYD', rate: 11.05, at: Math.floor(Date.now() / 1000) - 60, post: 1 };
+  const down = new Set(), late = new Map(); // late: what a server that is behind still answers for a balance
+  let walletMode = 'ok', asked = 0, price = { base: 'USD', quote: 'LYD', rate: 11.05, at: Math.floor(Date.now() / 1000) - 60, post: 1 };
   const browser = await chromium.launch();
   const errors = [];
-  async function open(storage = {}, connected = true) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  async function open(storage = {}, connected = true, reducedMotion = 'reduce') {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, hasTouch: true, isMobile: true, reducedMotion });
     const page = await ctx.newPage(); page.setDefaultTimeout(12000);
     page.on('pageerror', (e) => errors.push(e.stack || e.message));
     page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
@@ -53,7 +54,8 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
         if (down.has(u.host)) return route.abort();
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
         const q = route.request().postDataJSON(); let body;
-        try { body = { result: await send(q.method, q.params) }; } catch (e) { body = { error: { code: 3, message: e.message, data: e.data?.result || e.data } }; }
+        const old = q.method === 'eth_call' && late.get(q.params[0].data.toLowerCase());
+        try { body = { result: old || await send(q.method, q.params) }; } catch (e) { body = { error: { code: 3, message: e.message, data: e.data?.result || e.data } }; }
         return route.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ jsonrpc: '2.0', id: q.id, ...body }) });
       }
       if (u.pathname.endsWith('/ethers.umd.min.js')) return process.env.ETHERS_FILE ? route.fulfill({ path: process.env.ETHERS_FILE, contentType: 'application/javascript', headers: cors }) : route.continue();
@@ -87,40 +89,52 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await until(page, '#recoveryNote', 'No locks found');
     });
     await step('create a goal lock with a first deposit', async () => {
-      await page.click('#newBtn'); assert.equal(await page.isDisabled('#lkGo'), true);
+      await page.click('#act [data-tab=new]'); assert.equal(await page.isDisabled('#lkNext'), true);
       await page.fill('#lkGoal', '25,50'); await until(page, '#lkProblems', 'Type the goal like 1000');
-      await page.click('[data-goal="5000"]'); await page.fill('#lkAmount', '3,200'); await page.fill('#lkName', 'New <b>car</b>');
-      await page.check('#lkAgree'); await shot(page, '2-new', true);
+      await page.click('[data-goal="5000"]'); await page.fill('#lkName', 'New <b>car</b>'); await shot(page, '2-new', true);
+      await page.click('#lkNext'); await until(page, '#lkPromise', '5,000 USDC'); await page.check('#lkAgree'); await page.click('#tab-check [data-back]'); await page.click('#lkNext'); await page.waitForSelector('#tab-check:visible'); assert.equal(await page.isDisabled('#lkGo'), true); await page.check('#lkAgree'); await shot(page, '2-check', true);
       await page.click('#lkGo'); await until(page, '#cfText', '5,000 USDC'); await shot(page, '3-confirm');
-      await page.click('#cfGo'); await until(page, '#cfTitle', 'Add money'); await page.click('#cfGo');
+      await page.click('#cfGo'); await until(page, '#depTitle', 'Add your first money'); assert.equal(await page.isDisabled('#depGo'), true);
+      for (const k of '32001') await page.click('[data-key="' + k + '"]'); assert.equal(await page.inputValue('#depAmount'), '32,001'); await until(page, '#depBal', 'more than'); assert.equal(await page.isDisabled('#depGo'), true);
+      await page.click('[data-key=del]'); await until(page, '#depBal', '35,360 LYD · then $1,800 to go'); await page.click('#depGo'); await until(page, '#cfTitle', 'Add $3,200 to New <b>car</b>');
+      const made = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[0].addr, me); assert.equal((await text(page, '#cfAddr')).replace(/\s/g, ''), made); await page.click('#cfGo');
       await until(page, '#focus .money', '$3,200'); await until(page, '#lockTitle', 'New <b>car</b>');
       lock = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[0].addr, me);
-      assert.equal(await balance(USDC, lock), 3200); await page.click('[data-info=hist]'); await until(page, '#infoBody', '+3,200'); await page.click('#infoClose');
+      assert.equal(await balance(USDC, lock), 3200); await page.click('[data-info=hist]'); await until(page, '#infoBody', '+$3,200'); await page.click('#infoClose');
       await page.click('[data-info=lock]'); await until(page, '#infoBody', lock); await shot(page, '10-details'); await page.click('#infoClose');
-      await until(page, '#act', '$1,800 to go'); await until(page, '#focus', 'about 35,360 LYD'); await until(page, '#focus', '1 USD = 11.05 LYD, updated');
+      await until(page, '#act', '$1,800 to go'); await until(page, '#mark', '64% of $5,000'); await until(page, '#focus', '35,360 LYD at 11.05, today'); assert.equal(await page.evaluate(() => localStorage.getItem('tv3.making')), null);
       await page.evaluate(() => { document.getElementById('recoveryNote').hidden = true; }); await shot(page, '4-home', true);
     });
     await step('rejecting in the wallet moves nothing', async () => {
       walletMode = 'reject'; await page.click('[data-act=add]'); await page.fill('#depAmount', '10'); await shot(page, '5-deposit'); await page.click('#depGo'); await page.click('#cfGo');
-      await until(page, '#toast', 'Nothing was sent'); walletMode = 'ok'; assert.equal(await balance(USDC, lock), 3200);
+      await until(page, '#depBal', 'Nothing was sent'); assert.equal(await page.inputValue('#depAmount'), '10'); walletMode = 'ok'; assert.equal(await balance(USDC, lock), 3200);
+      await page.click('#depGo'); await page.click('#cfNo'); await page.waitForSelector('#depSheet:visible'); await page.click('#depClose'); await until(page, '#mark', '64%');
+    });
+    await step('the back gesture closes what is on top, and means Cancel on the confirm screen', async () => {
+      const before = asked; await page.click('[data-act=add]:enabled'); await page.fill('#depAmount', '10'); await page.click('#depGo'); await page.waitForSelector('#confirm:visible');
+      await page.evaluate(() => history.back()); await page.waitForSelector('#confirm', { state: 'hidden' }); await page.waitForSelector('#depSheet:visible');
+      await page.evaluate(() => history.back()); await page.waitForSelector('#depSheet', { state: 'hidden' }); await new Promise((r) => setTimeout(r, 600));
+      await page.click('#newBtn'); await page.waitForSelector('#tab-new:visible'); await page.evaluate(() => history.back()); await page.waitForSelector('#homeMain:visible'); assert.equal(asked, before);
     });
     await step('exchange deposit: address stays hidden until checked, arrival is noticed', async () => {
       await page.click('[data-act=add]'); await page.click('#depTabEx'); await poll(page, 'the exchange check', () => !document.getElementById('exAgree').disabled);
-      assert.ok(!(await text(page, '#exAddr')).includes(lock)); assert.equal(await page.isDisabled('#exCopy'), true);
-      await page.check('#exAgree'); assert.equal(await text(page, '#exAddr'), lock); await shot(page, '6-exchange');
-      await pay(exchange, USDC, lock, 100); await until(page, '#exWatch', 'Arrived: 100 USDC'); await page.click('#exClose'); await until(page, '#focus .money', '$3,300');
+      const addr = () => page.locator('#exAddr').textContent();
+      assert.ok(!(await addr()).includes(lock)); assert.equal(await page.isDisabled('#exCopy'), true);
+      await page.click('#exNext'); assert.equal(await page.isDisabled('#exNext'), true); assert.ok(!(await addr()).includes(lock)); await shot(page, '6-contract');
+      await page.check('#exAgree'); await page.click('#exNext'); assert.equal(await text(page, '#exAddr'), lock); await shot(page, '6-exchange');
+      await pay(exchange, USDC, lock, 100); await until(page, '#exWatch', 'Arrived: 100 USDC'); await page.click('#exNext'); await until(page, '#focus .money', '$3,300');
     });
     await step('a deposit that was dropped blocks for a while, then clears itself', async () => {
       const key = 'tv3.pend.' + lock.toLowerCase(), pend = (min) => page.evaluate(([k, m]) => localStorage.setItem(k, JSON.stringify({ hash: '0x' + '7'.repeat(64), t: Date.now() - m * 60000 })), [key, min]);
-      await pend(5); const before = asked; await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await until(page, '#toast', 'still being confirmed'); assert.equal(asked, before);
+      await pend(5); const before = asked; await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await until(page, '#depBal', 'still being confirmed'); assert.equal(asked, before); await page.click('#depClose');
       await pend(45); await page.waitForSelector('[data-act=add]:enabled'); await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await page.click('#cfGo'); await until(page, '#focus .money', '$3,350');
     });
     await step('a second lock: USDT until a date', async () => {
       await page.click('#newBtn'); await page.click('label:has(#typeDate)'); await page.click('label:has(#coinUSDT)'); await page.click('[data-months="6"]');
-      await page.fill('#lkAmount', '750'); await page.fill('#lkName', 'Rent buffer'); await page.check('#lkAgree'); await page.click('#lkGo');
-      await until(page, '#cfTitle', 'Create'); await page.click('#cfGo'); await until(page, '#cfTitle', 'Add money'); await page.click('#cfGo');
+      await page.fill('#lkName', 'Rent buffer'); await page.click('#lkNext'); await page.check('#lkAgree'); await page.click('#lkGo');
+      await until(page, '#cfTitle', 'Create'); await page.click('#cfGo'); await page.waitForSelector('#depSheet:visible'); await page.fill('#depAmount', '750'); await page.click('#depGo'); await until(page, '#cfTitle', 'Add $750'); await page.click('#cfGo');
       await until(page, '#lockTitle', 'Rent buffer'); await until(page, '#act', 'to go'); await shot(page, '11-date-lock');
-      await page.click('#lockTitle button'); await until(page, '#total', '$4,100.00'); lock2 = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[1].addr, me);
+      await page.click('#lockTitle button'); await until(page, '#total', '$4,100 in all'); lock2 = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[1].addr, me);
       assert.equal(await balance(USDT, lock2), 750); await shot(page, '7-two-locks', true);
       assert.equal(await page.locator('[data-act=out]').count(), 0, 'a locked lock must not offer Withdraw');
       await page.click('[data-open="' + lock + '"]'); await until(page, '#focus .money', '$3,350'); await page.click('#gearBtn'); await page.click('#liveCheck'); await until(page, '#liveOut', 'Rent buffer: genuine'); await shot(page, '8-settings', true);
@@ -129,6 +143,27 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
 
     // What an existing user has on their phone: only the list written by the old version.
     const old = { ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, created: 1, block: 0, name: 'My savings' }]), 'tv3.my.goal': '5000', 'tv3.lang': 'ar' };
+    await step('a lock made just before the app was closed is found again, with its name', async () => {
+      const L = Number(BigInt(await send('eth_call', [{ to: lock2, data: '0xb91d4001' }, 'latest']))); page = await open({ ['tv3.making']: JSON.stringify({ w: me.toLowerCase(), name: 'Found again', kind: 'date', sym: 'USDT', goal: '0', ts: L, t: Date.now() - 60000, }), ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Car' }]) });
+      await poll(page, 'the lock to come back', ([w, a]) => (JSON.parse(localStorage.getItem('tv3.locks.' + w)) || []).some((x) => x.addr === a && x.name === 'Found again'), [me.toLowerCase(), lock2]); await page.context().close();
+    });
+    await step('two locks with the same words: every button belongs to the lock on screen', async () => {
+      const twins = []; page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Car' }]) });
+      for (const name of ['Twin one', 'Twin two']) {
+        await page.waitForSelector('[data-act=add]:enabled'); if (await page.isVisible('#newBtn')) await page.click('#newBtn'); else { await page.click('#allBtn'); await page.click('#newBtn2'); }
+        await page.click('label:has(#typeDate)'); await page.click('[data-months="6"]'); await page.fill('#lkName', name); await page.click('#lkNext'); await until(page, '#lkPromise', name + ' opens on'); await page.check('#lkAgree'); await page.click('#lkGo'); await until(page, '#cfTitle', 'Create'); await page.click('#cfGo');
+        await page.waitForSelector('#depSheet:visible'); await page.click('#depClose'); await until(page, '#lockTitle', name); twins.push(await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w)).pop().addr, me));
+      }
+      for (const i of [0, 1, 0]) {
+        await page.click('#lockTitle button'); await page.click('[data-open="' + twins[i] + '"]'); await page.click('[data-act=add]:enabled'); await page.click('#depTabEx'); await poll(page, 'the exchange check', () => !document.getElementById('exAgree').disabled);
+        await page.click('#exNext'); await page.check('#exAgree'); await page.click('#exNext'); assert.equal(await text(page, '#exAddr'), twins[i]); await page.click('#depClose');
+      }
+      // The server answers with the old balance for a while after a deposit and after a withdrawal: the screen must not go back.
+      const q = '0x70a08231' + word(twins[0]); const was = await send('eth_call', [{ to: USDC, data: q }, 'latest']);
+      await page.click('[data-act=add]:enabled'); await page.fill('#depAmount', '40'); await page.click('#depGo'); await until(page, '#cfTitle', 'Add $40 to Twin one'); await page.click('#cfGo'); await until(page, '#focus .money', '$40');
+      late.set(q, was); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await new Promise((r) => setTimeout(r, 2500)); assert.equal(await text(page, '#focus .money'), '$40'); late.clear();
+      await page.context().close();
+    });
     await step('an existing lock from the old version still shows', async () => {
       page = await open(old); await until(page, '#focus .money', '$3,350'); assert.equal(await text(page, '#lockTitle'), 'My savings');
     });
@@ -137,8 +172,8 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await until(page, '[data-act=out]', 'Withdraw $5,000'); await shot(page, '9-ready');
       const before = await balance(USDC, me);
       walletMode = 'silent'; await page.click('[data-act=out]'); await page.click('#cfGo'); await page.waitForSelector('#wbStop:visible', { timeout: 30000 }); await page.click('#wbStop');
-      walletMode = 'ok'; await page.waitForSelector('[data-act=out]:enabled'); await page.click('[data-act=out]'); await until(page, '#cfTitle', 'Withdraw'); await page.click('#cfGo');
-      await until(page, '#toast', 'back in your wallet'); assert.equal(await balance(USDC, lock), 0); assert.equal(await balance(USDC, me) - before, 5000); down.clear();
+      walletMode = 'ok'; await until(page, '#runNote', 'it still goes through'); await page.waitForSelector('[data-act=out]:enabled'); await page.click('[data-act=out]'); await until(page, '#cfTitle', 'Withdraw'); await page.click('#cfGo');
+      await until(page, '#act', 'Back in your wallet'); await until(page, '#focus .money', '$5,000'); assert.equal(await balance(USDC, lock), 0); assert.equal(await balance(USDC, me) - before, 5000); down.clear();
     });
     await step('all servers down: last numbers stay, nothing is called fake', async () => {
       await page.context().close(); page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock2, name: 'Rent' }]) });
@@ -147,25 +182,25 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       down.clear(); await page.context().close();
     });
     await step('new phone: every lock is found again from the blockchain', async () => {
-      page = await open(); await until(page, '#recoveryNote', 'Found 2 locks'); await until(page, '#focus .money', '$750'); await page.click('#lockTitle button'); await until(page, '#pastSum', 'Past locks (1)');
-      await page.click('#pastSum'); await page.click('#past button'); await until(page, '#act', 'This lock is finished'); assert.equal(await page.locator('[data-act]').count(), 0);
+      page = await open(); await until(page, '#recoveryNote', 'Found 4 locks'); await until(page, '#focus .money', '$750'); await page.click('#lockTitle button'); await until(page, '#pastSum', 'Past locks (1)');
+      await page.click('#pastSum'); await page.click('#past button'); await until(page, '#act', 'You saved this'); assert.equal(await page.locator('#act [data-act]').count(), 0);
       await page.click('#gearBtn'); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]); const saved = fs.readFileSync(await dl.path(), 'utf8');
-      assert.equal(JSON.parse(saved).locks.length, 2);
+      assert.equal(JSON.parse(saved).locks.length, 4);
       await page.evaluate((w) => { for (const k of ['locks.', 'recovery.']) localStorage.removeItem('tv3.' + k + w); }, me);
       await page.click('details:has(#addLock) > summary'); await page.fill('#addLock', JSON.stringify({ ...JSON.parse(saved), wallet: exchange })); await page.click('#addLockBtn'); await until(page, '#toast', 'different wallet');
-      await page.fill('#addLock', saved); await page.click('#addLockBtn'); await until(page, '#toast', '2 locks added');
+      await page.fill('#addLock', saved); await page.click('#addLockBtn'); await until(page, '#toast', '4 locks added');
     });
     await step('the date lock opens on its date and pays out', async () => {
       await page.context().close(); await send('evm_increaseTime', [190 * DAY]); await send('evm_mine');
       page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock2, name: 'Rent' }]) }); await page.addInitScript((ms) => { const D = Date.now; Date.now = () => D() + ms; }, 190 * DAY * 1000); await page.reload();
-      const before = await balance(USDT, me); await until(page, '[data-act=out]', 'Withdraw $750'); await page.click('[data-act=out]'); await page.click('#cfGo'); await until(page, '#toast', 'back in your wallet');
+      const before = await balance(USDT, me); await until(page, '[data-act=out]', 'Withdraw $750'); await page.click('[data-act=out]'); await page.click('#cfGo'); await until(page, '#act', 'Back in your wallet');
       assert.equal(await balance(USDT, me) - before, 750);
     });
     await step('the dinar price is only information: bad, missing or old prices change nothing else', async () => {
       const seed = { ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Old' }]) }; await mint(USDC, lock, 10);
       for (const [bad, line] of [[null, ''], [{ rate: '<img src=x>', at: 1.7e9 }, ''], [{ rate: 11050, at: 1.7e9 }, ''], [{ rate: 11.05, at: Math.floor(Date.now() / 1000) - 40 * DAY }, 'old price from']]) {
         price = bad; await page.context().close(); page = await open(seed); await page.waitForSelector('[data-act=add]:enabled'); await until(page, '#focus .money', '$10');
-        if (line) await until(page, '#focus .rate', line); else assert.equal(await page.locator('.worth, .rate').count(), 0);
+        if (line) await until(page, '#focus .worth', line); else assert.equal(await page.locator('.worth').count(), 0);
       }
     });
     await step('a picture that cannot be drawn never hides Withdraw', async () => {
@@ -179,6 +214,19 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
         await until(page, '[data-act=out]', 'Withdraw $5,000'); await page.click('#lockTitle button'); await page.click('[data-open="' + lock + '"]'); await page.click('[data-act=out]:enabled'); await until(page, '#cfTitle', 'Withdraw'); await page.click('#cfNo');
       }
       errors.splice(before); // the broken picture script itself may complain, which is the point
+    });
+    await step('with animations on, or refused by the phone, a withdrawal still goes through', async () => {
+      const refuse = [null, () => { const real = Element.prototype.animate; Element.prototype.animate = function (f, o) { if (f.some((k) => !Object.keys(k).length)) throw new Error('Partial keyframes are not supported'); return real.call(this, f, o); }; },
+        () => { Element.prototype.animate = () => { throw new Error('no animations'); }; Document.prototype.startViewTransition = () => { throw new Error('no transitions'); }; }];
+      for (const r of refuse) {
+        await page.context().close(); page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Old' }]) }, true, 'no-preference');
+        if (r) { await page.addInitScript(r); await page.reload(); }
+        const inside = await balance(USDC, lock); if (inside < 5000) await mint(USDC, lock, 5000 - inside);
+        await until(page, '[data-act=out]', 'Withdraw $5,000'); const before = await balance(USDC, me);
+        await page.click('[data-act=out]:enabled'); await page.click('#cfNo'); await page.click('[data-act=out]:enabled'); await page.click('#cfGo');
+        await until(page, '#act', 'Back in your wallet'); assert.equal(await balance(USDC, me) - before, 5000); assert.equal(await balance(USDC, lock), 0);
+        await page.click('#gearBtn'); await page.waitForSelector('#tab-settings:visible'); await page.click('#tab-settings [data-back]'); await page.waitForSelector('#homeMain:visible');
+      }
     });
     assert.deepEqual(errors.filter((e) => !/ERR_FAILED/.test(e)), [], 'page errors');
     console.log('All app screen checks passed');
