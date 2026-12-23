@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/Y68Pijd+RmujsaYHqVpLqp1Lhh62zQ8F1NA3teeuxI=' 'sha256-W5NDkK5PAM8W+VISXLvy2v5LQhz3yDn/r4EV1FjlOYE=' 'sha256-2bACf9/+Uf2ysoSKKSE/PFauDg0Nv4/Vu2kgGmouR0w=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/ganache@7.9.2/dist/web/ganache.min.js 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=' 'sha256-YCvZH3duwcDJ4isxHAmswUSG/bYKYgU28tYgXaP3dUg=' 'sha256-2bACf9/+Uf2ysoSKKSE/PFauDg0Nv4/Vu2kgGmouR0w=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/ganache@7.9.2/dist/web/ganache.min.js 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>TimeVault Safety Tests</title>
 <style>
@@ -166,6 +166,18 @@ const TV = (() => {
   //        chainId, getSigner: async () => ethers Signer, getAccount: () => address, maxBaseFee (wei),
   //        onAsk(summary) -> Promise<bool> user confirmation shown BEFORE the wallet is asked,
   //        onSent(hash, summary) optional, called as soon as the wallet hands back a transaction hash }
+  async function verifyToken(ethers, cfg, sym) {
+    const token = cfg.tokens[sym];
+    if (!token) refuse('Unsupported coin.');
+    const result = await quorum(cfg.providers, async p => {
+      const chain = Number(await p.send('eth_chainId', []));
+      const coin = new ethers.Contract(token.address, ['function decimals() view returns (uint8)'], p);
+      return { chain, decimals: Number(await coin.decimals()) };
+    }, cfg.need, 'the token and network');
+    if (result.chain !== cfg.chainId || result.decimals !== token.decimals)
+      refuse('Unexpected network or token decimals. Nothing was sent.');
+  }
+
   function makeGuard(ethers, cfg) {
     const main = cfg.providers[0];
     const now = async () => Number((await main.getBlock('latest')).timestamp);
@@ -236,6 +248,7 @@ const TV = (() => {
       }
       const deployerCode = lc(await quorum(cfg.providers, (p) => p.getCode(DEPLOYER), cfg.need, 'the deployer'));
       if (ethers.keccak256(deployerCode) !== DEPLOYER_CODEHASH) refuse('The standard deployer on this network looks wrong. Nothing was sent.');
+      await verifyToken(ethers, cfg, sym);
       const params = { token: t.address, beneficiary: account, releaseTime, goal: goal ?? 0n };
       const init = initcode(ethers, kind, params);
       const salt = ethers.hexlify(ethers.randomBytes(32));
@@ -244,7 +257,7 @@ const TV = (() => {
       const data = salt + init.slice(2);
       onStep && onStep('create');
       await sendTx(signer, account, { to: DEPLOYER, data }, [DEPLOYER], {
-        action: 'create', to: DEPLOYER, toLabel: 'Arbitrum standard contract deployer',
+        action: 'create', lock: { kind, sym, goal, releaseTime }, to: DEPLOYER, toLabel: 'Arbitrum standard contract deployer',
         text: 'Create your ' + (kind === 'goal' ? 'goal' : 'fixed-date') + ' lock. No coins move in this step.',
         failNote: 'No coins were moved.',
       });
@@ -261,11 +274,13 @@ const TV = (() => {
       onStep && onStep('verify');
       const L = await verifyLock(ethers, cfg, lock, { beneficiary: account });
       if ((await now()) >= L.releaseTime) refuse('This lock\'s date has passed, so it no longer holds money back. Start a new lock instead. Nothing was sent.');
+      await verifyToken(ethers, cfg, L.sym);
       const tok = cfg.tokens[L.sym];
       const erc = new ethers.Contract(tok.address, ERC20_ABI, main);
       const bal = await erc.balanceOf(account);
       if (amount > bal) refuse('That is more ' + L.sym + ' than your wallet has.');
       const before = await erc.balanceOf(L.addr);
+      if (L.kind === 'goal' && before >= L.goal) refuse('Goal already reached. Create a new lock before depositing more.');
       const data = SEL_TRANSFER + ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [L.addr, amount]).slice(2);
       onStep && onStep('send');
       await sendTx(signer, account, { to: tok.address, data }, [tok.address], {
@@ -301,7 +316,7 @@ const TV = (() => {
 
   return Object.freeze({
     DEPLOYER, DEPLOYER_CODEHASH, DEPLOYER_RUNTIME, CONTRACTS, LOCK_ABI, ERC20_ABI,
-    MIN_LOCK_SECONDS, MAX_LOCK_SECONDS, selfCheck, expectedRuntime, initcode, verifyLock, makeGuard, Refused,
+    MIN_LOCK_SECONDS, MAX_LOCK_SECONDS, selfCheck, expectedRuntime, initcode, verifyLock, verifyToken, makeGuard, Refused,
   });
 })();
 </script>
@@ -519,6 +534,7 @@ async function runTimeVaultTests(ethers, Ganache, MOCK_BYTECODE, FAKE_BYTECODE, 
   await test('Guard', 'release below the goal is stopped before your wallet is even asked', async () => noSend(() => guard.release({ lock: GL.addr }), 'Dry run failed'));
   await test('Guard', 'reach the goal and release: everything comes back to you', async () => {
     await guard.deposit({ lock: GL.addr, amount: U(40) }); const b = await bal(usdc, me);
+    await noSend(() => guard.deposit({ lock: GL.addr, amount: U(1) }), 'Goal already reached');
     await guard.release({ lock: GL.addr }); eq((await bal(usdc, me)) - b, U(100), 'received'); eq(await bal(usdc, GL.addr), 0, 'not empty');
   });
   await test('Guard', 'create a fixed-date USDT lock', async () => { const n = await now(); const D = await guard.create({ kind: 'date', sym: 'USDT', releaseTime: n + 30 * DAY }); must(D.kind === 'date' && D.sym === 'USDT', 'bad lock'); });
@@ -538,6 +554,8 @@ async function runTimeVaultTests(ethers, Ganache, MOCK_BYTECODE, FAKE_BYTECODE, 
   });
   await test('Guard', 'REFUSES depositing more than your wallet has', async () => {
     const n = await now(); const M = await guard.create({ kind: 'goal', sym: 'USDC', releaseTime: n + 30 * DAY, goal: U(10) });
+    const wrongDecimals = TV.makeGuard(ethers, { ...baseCfg, tokens: { ...tokens, USDC: { ...tokens.USDC, decimals: 18 } } });
+    await noSend(() => wrongDecimals.deposit({ lock: M.addr, amount: U(1) }), 'token decimals');
     const mine = await bal(usdc, me);
     await noSend(() => guard.deposit({ lock: M.addr, amount: mine + 1n }), 'more USDC than your wallet has');
   });

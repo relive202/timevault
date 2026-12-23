@@ -5,755 +5,361 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0F0F12">
+<meta name="theme-color" content="#06201A">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TimeVault">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>TimeVault</title>
-<script>{{HEADJS}}</script>
 <style>
-/* TimeVault visual system: quiet hardware-wallet style. Neutral greys, one soft glow behind the balance, colour only in the lock icons. */
+/* TimeVault visual system: a banknote. Bottle green paper, bone ink, and one engraved seal per lock.
+   The seal is drawn from the lock's address, and the apricot ink fills it as the money grows. */
 @font-face { font-family: "Onest"; src: url({{FONT_URL}}) format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #0F0F12; --surface: #1C1C20; --raised: #2A2A2F; --line: #34343A; --line-soft: #26262B;
-  --ink: #F5F5F7; --muted: #8E8E96; --faint: #5E5E66;
-  --accent: #5B8CFF; --accent-soft: rgba(91,140,255,.16);
-  --mint: #3DD68C; --mint-soft: rgba(61,214,140,.13);
-  --amber: #FFC266; --amber-soft: rgba(255,194,102,.12);
-  --bad: #FF6B6B; --bad-soft: rgba(255,107,107,.13);
-  --brass: var(--accent); --brass-soft: var(--accent-soft); --ok: var(--mint); --ok-soft: var(--mint-soft);
-  --g1: #7C5CFF; --g2: #4F8BFF;
+  --bg: #06201A; --panel: #0C2C24; --raised: #143B31; --line: #1D4A3E;
+  --ink: #F2F4E6; --muted: #98B8AB; --dim: #5F8475;
+  --glow: #FFB27A; --glow-soft: rgba(255,178,122,.13);
+  --ok: #A6E8BC; --bad: #FF9A88; --bad-soft: rgba(255,122,100,.14);
+  --on-ink: #06201A;
   --body: "Onest", system-ui, -apple-system, Roboto, "Segoe UI", sans-serif;
-  --display: var(--body);
   --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
-  --r-xl: 28px; --r-lg: 20px; --r-md: 16px; --r-sm: 13px;
+  --r: 18px; --r-s: 12px;
   --ease: cubic-bezier(.2,.8,.2,1);
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; position: relative; overflow-x: hidden; }
-main { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding-inline: 16px; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 20px; }
-h1, h2, h3 { font-family: var(--display); font-weight: 650; margin: 0; letter-spacing: -.02em; text-wrap: balance; }
-h1 { font-size: 1.15rem; } h2 { font-size: 1.2rem; } h3 { font-size: 1rem; }
-p { margin: 0; }
-a { color: var(--accent); text-decoration: none; }
-.muted { color: var(--muted); } .small { font-size: 13.5px; }
-.mono { font-family: var(--mono); font-size: .9em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.label { font: 500 13.5px var(--body); color: var(--muted); display: block; }
-.ok-text { color: var(--mint); } .warn { color: var(--bad); } .caution { color: var(--amber); }
+html, body { margin: 0; background: var(--bg); }
+body { color: var(--ink); font: 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; overflow-x: hidden; overscroll-behavior-y: none; }
+main { max-width: 480px; margin: 0 auto; padding: 0 20px calc(40px + env(safe-area-inset-bottom, 0px)); }
+h1, h2, p, ul, ol { margin: 0; }
+h1 { font-size: 30px; line-height: 1.12; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.3; font-weight: 650; letter-spacing: -.015em; }
+a { color: var(--glow); text-underline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.muted { color: var(--muted); } .small { font-size: 14px; } .warn { color: var(--bad); } .hot { color: var(--glow); }
+.mono { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
 
-/* one soft glow behind the top of the home screen */
-.aurora { position: absolute; z-index: 0; top: 0; left: 0; right: 0; height: 520px; pointer-events: none;
-  background: radial-gradient(70% 55% at 50% 0%, rgba(58,72,170,.55), rgba(58,72,170,0) 70%), radial-gradient(45% 35% at 85% 10%, rgba(110,80,220,.28), rgba(110,80,220,0) 70%);
-  transition: opacity .35s ease; }
-body:not([data-page="home"]):not([data-page="lock"]) .aurora { opacity: 0; }
-body[data-page="menu"] .top-end [data-tab="menu"] { visibility: hidden; }
+/* top bar */
+.topbar { position: sticky; top: 0; z-index: 10; background: var(--bg); margin: 0 -20px; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px 20px; display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.brand { font-size: 18px; font-weight: 700; letter-spacing: -.03em; margin-inline-end: auto; }
+body:not([data-page="home"]) .brand, body[data-page="home"] #backBtn { display: none; }
+body[data-page="settings"] #gearBtn { visibility: hidden; }
+#backBtn { margin-inline: -12px auto; }
+.icon { width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; flex: none; }
+.icon:active { background: var(--raised); }
+.icon svg { width: 22px; height: 22px; }
+.pill { border: 0; background: var(--panel); border-radius: 99px; min-height: 36px; padding: 0 14px; font-size: 13.5px; font-weight: 550; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+.pill.ok::before { background: var(--ok); } .pill.bad { color: var(--bad); } .pill.bad::before { background: var(--bad); }
 
-/* top bar: small logo left, menu right; sticks and shows the total once you scroll */
-.topbar { position: sticky; top: 0; z-index: 10; margin-inline: -16px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 16px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; min-height: 56px; transition: background-color .2s ease, box-shadow .2s ease; }
-body.scrolled .topbar { background: rgba(15,15,18,.96); box-shadow: 0 1px 0 var(--line-soft); }
-.brand { display: flex; align-items: center; grid-column: 1; grid-row: 1; }
-.brand svg { width: 26px; height: 26px; display: block; }
-#backBtn { grid-column: 1; grid-row: 1; margin-inline-start: -8px; }
-body[data-page="home"] #backBtn, body:not([data-page="home"]) .brand { display: none; }
-.mini { grid-column: 2; text-align: center; font: 650 15px var(--body); font-variant-numeric: tabular-nums; opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .2s var(--ease); }
-body.pastHero .mini { opacity: 1; transform: none; }
-.top-end { grid-column: 3; display: flex; gap: 6px; align-items: center; min-width: 0; }
-.iconbtn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: background .15s; flex: none; }
-.iconbtn svg { width: 22px; height: 22px; }
-.iconbtn:active { background: rgba(255,255,255,.1); }
-.pill { font: 500 12.5px var(--body); padding: 7px 12px; border-radius: 999px; background: var(--surface); color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
-.pill.ok::before { background: var(--mint); }
-.pill.warn { color: var(--amber); } .pill.warn::before { background: var(--amber); }
-#connectBtn { white-space: nowrap; }
-.page-title { font-size: 2rem; font-weight: 700; letter-spacing: -.035em; margin-top: 2px; }
+/* the seal */
+.seal { position: relative; width: min(100%, 390px); margin: 4px auto 0; aspect-ratio: 1; display: grid; place-items: center; container-type: inline-size; }
+.seal canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.seal-text { position: relative; width: 58%; text-align: center; display: grid; gap: 3px; }
+.seal-name { font-size: 14px; font-weight: 550; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; overflow-wrap: anywhere; }
+.seal-amt { font-weight: 650; letter-spacing: -.045em; line-height: 1.05; font-size: 12.6cqw; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seal-amt.m { font-size: 10.2cqw; } .seal-amt.l { font-size: 8.3cqw; }
+.seal-amt .cents { font-size: .58em; letter-spacing: -.02em; color: var(--muted); }
+.seal-of { font-size: 14px; color: var(--muted); }
+.lead { text-align: center; font-size: 17px; line-height: 1.45; text-wrap: balance; margin: 6px auto 22px; max-width: 34ch; }
+.lead b { font-weight: 650; }
 
-/* the balance */
-.hero { display: grid; justify-items: center; text-align: center; padding: 44px 0 8px; }
-.big { font: 700 clamp(2.9rem, 14vw, 3.5rem)/1.02 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.big .cents { font-size: .62em; color: rgba(245,245,247,.55); letter-spacing: -.02em; }
-.hero .label { margin-top: 8px; display: inline-flex; align-items: center; color: rgba(245,245,247,.62); }
-.hero-sub { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
-.hero-sub b { color: rgba(245,245,247,.85); font-weight: 600; font-variant-numeric: tabular-nums; }
-.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; max-width: 330px; margin: 30px auto 0; }
-.quick button { background: none; border: 0; padding: 0; color: var(--ink); font: 500 13px var(--body); display: grid; justify-items: center; gap: 9px; cursor: pointer; }
-.quick .qi { width: 52px; height: 52px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; transition: background .15s, transform .12s var(--ease); }
-.quick .qi svg { width: 22px; height: 22px; }
-.quick button:active .qi { transform: scale(.92); background: #36363C; }
-.quick button:disabled { opacity: .45; }
-.quick button:focus-visible { outline: none; } .quick button:focus-visible .qi { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* buttons */
+.btn { border: 0; border-radius: 99px; min-height: 44px; padding: 10px 20px; background: var(--raised); font-weight: 600; font-size: 15px; transition: transform .12s var(--ease), opacity .15s; }
+.btn:active { transform: scale(.975); }
+.btn.main { background: var(--ink); color: var(--on-ink); }
+.btn.go { background: var(--glow); color: #2A1303; }
+.btn.wide { width: 100%; min-height: 56px; font-size: 17px; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.txt { border: 0; background: none; padding: 10px 0; min-height: 44px; font-weight: 600; font-size: 15px; color: var(--glow); text-align: start; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* cards & grouped lists */
-.card { background: var(--surface); border-radius: var(--r-lg); padding: 20px; display: grid; gap: 16px; }
-section { display: grid; gap: 16px; }
-.section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.group { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; display: grid; }
-.group.pad { padding: 16px; gap: 12px; }
-
-/* payday card */
-#today > div { border-radius: var(--r-lg); padding: 16px; display: grid; gap: 14px; background: var(--surface); }
-#today b { display: block; font: 600 15.5px var(--display); }
-#today .label { font-size: 13px; }
-#today span:not(.label):not(.big-check) { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
-#today .btn { width: 100%; background: var(--raised); color: var(--ink); }
-.today-ok { display: flex !important; align-items: center; gap: 14px !important; }
-.big-check { width: 38px; height: 38px; border-radius: 50%; background: var(--mint); color: #05291C; display: grid; place-items: center; font-size: 1.05rem; font-weight: 800; flex: none; }
-
-/* locks: one grouped list of rows, colour only in each icon */
-.ledger { display: grid; gap: 12px; }
-.pot-row { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 13px 16px; cursor: pointer; transition: background .12s; }
-.pot-row:active { background: rgba(255,255,255,.05); }
-.pot-row.skel { height: 68px; }
-.pot-ico { width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, var(--g1), var(--g2)); }
-.pot-ico svg { width: 22px; height: 22px; }
-.pot-mid, .pot-end { display: grid; min-width: 0; }
-.pot-mid b, .pot-end b { font-weight: 600; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pot-end { text-align: end; } .pot-end b { font-variant-numeric: tabular-nums; }
-.pot-mid span, .pot-end span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pot-mid span.open { color: var(--mint); }
-.link-btn { justify-self: center; display: inline-flex; align-items: center; gap: 8px; border: 0; background: var(--surface); color: var(--ink); font: 600 14px var(--body); padding: 10px 16px; border-radius: 999px; cursor: pointer; }
-.link-btn svg { width: 18px; height: 18px; }
-.link-btn:disabled { opacity: .6; }
-
-/* one lock on its own screen */
-.lockview { display: grid; gap: 16px; }
-.lv-head { display: grid; justify-items: center; text-align: center; gap: 4px; padding-top: 6px; }
-.lv-head .pot-ico { width: 60px; height: 60px; margin-bottom: 8px; } .lv-head .pot-ico svg { width: 30px; height: 30px; }
-.lv-head h1 { font-size: 17px; font-weight: 600; color: var(--muted); letter-spacing: -.01em; }
-.lockview .quick { margin-top: 10px; max-width: 400px; }
-.prog-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); }
-.prog-top b { font-weight: 600; color: var(--ink); } .prog-top b.open { color: var(--mint); }
-.irow { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; font-size: 14.5px; }
-.irow + .irow { box-shadow: inset 0 1px 0 var(--line-soft); }
-.irow > span { color: var(--muted); } .irow b { font-weight: 550; text-align: end; min-width: 0; overflow-wrap: anywhere; }
-.bar { height: 8px; background: rgba(255,255,255,.07); border-radius: 99px; overflow: hidden; }
-.bar > i { display: block; height: 100%; min-width: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--g1), var(--g2)); }
-.note { font-size: 13.5px; color: var(--ink); background: var(--mint-soft); border-radius: var(--r-sm); padding: 11px 13px; }
-details summary { cursor: pointer; font-size: 14px; color: var(--muted); }
-details .mono { margin-top: 8px; line-height: 1.7; font-size: 12px; color: var(--muted); }
-details > p.caution { margin-top: 8px; }
-.rejected { font-size: 13px; color: var(--muted); background: var(--surface); border-radius: var(--r-md); padding: 14px 16px; }
-.rejected > div { margin-top: 8px; }
-.empty { background: var(--surface); border-radius: var(--r-lg); padding: 26px 22px; text-align: center; color: var(--muted); line-height: 1.6; }
-.empty b { color: var(--ink); }
-
-/* menu */
-.mrow { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 13px 14px 13px 16px; cursor: pointer; text-decoration: none; transition: background .12s; }
-button.mrow:active, a.mrow:active { background: rgba(255,255,255,.05); }
-.mrow + .mrow { box-shadow: inset 0 1px 0 var(--line-soft); }
-.mico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, var(--g1), var(--g2)); }
-.mico svg { width: 20px; height: 20px; }
-.mmid { display: grid; min-width: 0; } .mmid b { font-weight: 600; font-size: 15.5px; } .mmid span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chev { width: 18px; height: 18px; color: var(--faint); }
-.mnote { padding: 0 16px 14px; padding-inline-start: 66px; font-size: 12.5px; }
-.mnote:empty { display: none; }
-.ver { text-align: center; color: var(--faint); font-size: 12.5px; }
-
-/* forms */
-/* forms */
-label { display: grid; gap: 8px; font-weight: 600; font-size: 14px; }
-input, select { font: 16px var(--body); padding: 14px 15px; border: 1px solid transparent; border-radius: var(--r-sm); background: var(--raised); color: var(--ink); width: 100%; min-width: 0; appearance: none; -webkit-appearance: none; }
-select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
-input::placeholder { color: var(--faint); }
-input[type=date] { color-scheme: dark; }
-input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.inline { display: flex; gap: 8px; } .inline input { flex: 1; }
-.presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.btn { font: 600 15px var(--body); padding: 13px 20px; border-radius: 999px; border: 0; background: var(--ink); color: #14142A; cursor: pointer; transition: background .15s, transform .1s, opacity .15s; }
-.btn:active { transform: scale(.97); }
-.btn:hover:not(:disabled) { background: #fff; }
-.btn.ghost { background: rgba(255,255,255,.08); color: var(--ink); }
-.btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,.13); }
-.btn.small { padding: 8px 14px; font-size: 13.5px; }
-.btn.brass { background: var(--ink); color: #14142A; }
-.btn.wide { width: 100%; padding-block: 16px; font-size: 16px; }
-.btn:disabled { opacity: .35; cursor: not-allowed; }
-.check { display: flex; gap: 12px; align-items: flex-start; font-weight: 400; }
-.check input { width: 20px; height: 20px; margin-top: 2px; flex: none; padding: 0; accent-color: var(--accent); appearance: auto; -webkit-appearance: auto; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.seg .check { position: relative; background: var(--raised); border-radius: var(--r-md); padding: 15px; border: 1.5px solid transparent; transition: border-color .15s, background .15s; }
-.seg .check:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.seg .check input { position: absolute; opacity: 0; pointer-events: none; }
-.seg .check b { font-size: 15px; }
-.summary { font-size: 14px; background: var(--raised); border-radius: var(--r-md); padding: 15px; display: grid; gap: 6px; overflow-wrap: anywhere; }
-.summary b { font-weight: 600; }
-.split-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line); margin-bottom: 4px; }
-.split-bar i { display: block; height: 100%; }
-.split-line { display: flex; align-items: center; gap: 9px; }
-.split-line::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); flex: none; }
-.split-line span { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.split-sub { font-size: 13px; color: var(--muted); padding-inline-start: 19px; margin-top: -3px; }
-.split-sub .badge { margin-inline-start: 6px; }
-.gp-log { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--muted); }
-.gp-log li { display: flex; gap: 8px; } .gp-log b { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
-.steps { display: grid; gap: 9px; font-size: 14px; }
-.steps div { display: flex; gap: 10px; align-items: center; color: var(--muted); }
-.steps div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--faint); flex: none; }
-.steps div.doing { color: var(--ink); } .steps div.doing::before { border-color: var(--accent); background: var(--accent-soft); }
-.steps div.done { color: var(--ink); } .steps div.done::before { border-color: var(--mint); background: var(--mint); }
-.notice { background: var(--amber-soft); color: var(--ink); padding: 13px 15px; border-radius: var(--r-sm); font-size: 14px; }
-.notice.bad { background: var(--bad-soft); }
-.bar.amber > i { background: var(--amber); } .bar.red > i { background: var(--bad); }
-.sweep { display: grid; gap: 6px; } .sweep b { font-weight: 650; } .sweep span { font-size: 13.5px; } .sweep .btn { justify-self: start; margin-top: 4px; }
-.badge { justify-self: start; font: 600 12px var(--body); color: var(--mint); background: var(--mint-soft); padding: 4px 9px; border-radius: 999px; }
-.capbox { display: grid; gap: 8px; }
-.srow { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; } .srow > span { color: var(--muted); } .srow b { font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
-input.mini { width: 76px; padding: 6px 10px; font-size: 14px; border-radius: 999px; }
-.grid8 { display: grid; gap: 8px; margin-top: 10px; }
-ol.mylog { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
-ol.mylog li { display: flex; align-items: center; gap: 10px; } ol.mylog li span { color: var(--muted); } ol.mylog li b { margin-inline-start: auto; font-weight: 550; font-variant-numeric: tabular-nums; }
-button.x { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
-.link-btn.small-link { font-size: 13px; padding: 7px 13px; }
-#qr { background: #fff; padding: 12px; border-radius: var(--r-md); width: max-content; max-width: 100%; margin-inline: auto; }
-#qr img { display: block; width: 220px; height: 220px; image-rendering: pixelated; }
-.uri { font: 11.5px var(--mono); overflow-wrap: anywhere; color: var(--faint); }
-ul.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
-ul.checks li.ok { color: var(--mint); } ul.checks li.bad { color: var(--bad); }
-pre { font: 12px/1.55 var(--mono); background: var(--bg); border-radius: var(--r-sm); padding: 12px; overflow-x: auto; margin: 8px 0 0; white-space: pre; color: var(--muted); }
-pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
-pre:empty { display: none; }
-.protect { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
-.protect li { display: grid; grid-template-columns: 38px 1fr; column-gap: 14px; font-size: 14px; }
-.protect li::before { content: ""; grid-row: span 2; width: 38px; height: 38px; border-radius: 12px; background: var(--mint-soft) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345E0A6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
-.protect b { font-size: 15px; }
-.streak { display: flex; align-items: baseline; gap: 10px; }
-.streak b { font: 700 2.8rem/1 var(--display); letter-spacing: -.04em; color: var(--mint); }
-ol.hist { list-style: none; margin: 0; padding: 0; display: grid; }
-ol.hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; align-items: baseline; }
-ol.hist li:last-child { border-bottom: 0; }
-ol.hist b { font-variant-numeric: tabular-nums; color: var(--mint); font-weight: 600; }
-.lesson { border-bottom: 1px solid var(--line-soft); padding: 13px 0; }
-.lesson:last-child { border-bottom: 0; }
-.lesson summary { font-size: 15px; color: var(--ink); font-weight: 600; }
-.lesson.read summary { color: var(--muted); font-weight: 500; }
-.lesson p { margin-top: 8px; font-size: 14px; color: var(--muted); max-width: 60ch; }
-
-
-/* sheets */
-/* sheets */
-.sheet { position: fixed; inset: 0; background: rgba(4,4,12,.72); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
-.sheet > .card { width: 100%; max-width: 560px; border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 28px 20px calc(24px + env(safe-area-inset-bottom, 0px)); background: #1C1C20; max-height: 92vh; overflow-y: auto; overflow-x: hidden; position: relative; }
-.sheet > .card::before { content: ""; position: absolute; top: 10px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: rgba(255,255,255,.18); }
-@media (min-width: 600px) { .sheet { align-items: center; } .sheet > .card { border-radius: var(--r-xl); } }
-@media (prefers-reduced-motion: no-preference) { .sheet:not([hidden]) > .card { animation: up .24s cubic-bezier(.2,.8,.2,1); } @keyframes up { from { transform: translateY(40px); opacity: .5; } } }
-.addr { font: 600 13px var(--mono); background: var(--raised); border-radius: var(--r-sm); padding: 13px; overflow-wrap: anywhere; }
-#waitBar { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30; max-width: 536px; margin: 0 auto; background: #2A2A2F; border: 1px solid rgba(255,255,255,.08); border-radius: 22px; padding: 15px 16px; display: grid; gap: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
-#waitBar .wb-text { display: grid; gap: 3px; font-size: 14px; } #waitBar .wb-text span { color: var(--muted); font-size: 13.5px; }
-#waitBar .wb-text b { display: flex; align-items: center; gap: 9px; } #waitBar .wb-text b::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
-@media (prefers-reduced-motion: no-preference) { #waitBar .wb-text b::before { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .25; } } }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: #14142A; padding: 13px 18px; border-radius: 18px; font-size: 14px; font-weight: 550; width: max-content; max-width: calc(100% - 32px); z-index: 40; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
-body.broken main::before { content: "Safety check failed: this copy of the app does not match the tested code. Do not use it."; display: block; background: var(--bad); color: #fff; padding: 12px; border-radius: var(--r-sm); font-weight: 600; }
-@media (prefers-reduced-motion: no-preference) { .bar > i, .dial .fill { transition: width .6s ease, stroke-dashoffset .9s ease; } }
+/* home */
+#home, #tab-new, #tab-settings, #welcome { display: grid; gap: 14px; }
+#homeMain { display: grid; } #homeMain > .note { margin-top: 14px; }
+.block { margin-top: 34px; }
+.block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.facts { display: grid; margin: 0; }
+.facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.facts > div:first-child { border-top: 0; }
+.facts dt { color: var(--muted); flex: none; } .facts dd { margin: 0; text-align: end; font-weight: 550; font-variant-numeric: tabular-nums; min-width: 0; }
+.locklist { list-style: none; padding: 0; display: grid; gap: 8px; }
+.lockrow { width: 100%; border: 0; border-radius: var(--r); background: var(--panel); padding: 10px 16px 10px 10px; display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 12px; align-items: center; text-align: start; }
+.lockrow[aria-current="true"] { box-shadow: inset 0 0 0 1.5px var(--dim); }
+.lockrow canvas { width: 48px; height: 48px; display: block; }
+.lockrow span { display: grid; min-width: 0; line-height: 1.35; }
+.lockrow b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lockrow small { font-size: 13.5px; color: var(--muted); }
+.lockrow .end { text-align: end; font-variant-numeric: tabular-nums; }
+details > summary { cursor: pointer; list-style: none; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; font-size: 15px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after { content: ""; width: 9px; height: 9px; margin-inline-end: 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s var(--ease); flex: none; }
+details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.fold { border-top: 1px solid var(--line); }
+.fold > *:last-child:not(summary) { margin-bottom: 18px; }
+.stack { display: grid; gap: 12px; }
+ol.hist { list-style: none; padding: 0; }
+ol.hist li { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; font-size: 15px; }
+ol.hist li b { margin-inline-start: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.note { background: var(--panel); border-radius: var(--r-s); padding: 13px 15px; font-size: 14.5px; }
+.note.warnbox { background: var(--bad-soft); }
+.note.hotbox { background: var(--glow-soft); }
 
 /* welcome */
-.wide { width: 100%; }
-.welcome { gap: 20px; padding: 8px 4px 0; background: none; }
-.welcome-title { font-size: clamp(2rem, 9vw, 2.5rem); line-height: 1.08; letter-spacing: -.04em; font-weight: 700; margin-top: 24px; }
-.welcome > p.muted { color: rgba(247,246,255,.78); font-size: 15.5px; }
-ol.how { list-style: none; counter-reset: how; margin: 4px 0; padding: 18px; display: grid; gap: 16px; background: var(--surface); border-radius: var(--r-lg); }
-ol.how li { counter-increment: how; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; }
-ol.how li::before { content: counter(how); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; background: var(--raised); color: var(--ink); font: 700 14px var(--body); display: grid; place-items: center; }
-ol.how span { color: var(--muted); font-size: 14px; }
-details.need { background: var(--raised); border-radius: var(--r-md); padding: 14px 16px; }
-.welcome details.need { background: var(--surface); }
-details.need summary { font-weight: 600; color: var(--ink); font-size: 14px; }
-details.need ul { margin: 10px 0 0; padding-inline-start: 18px; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
-details.need ul b { color: var(--ink); }
-details.need > p, details.need > div { margin-top: 10px; }
-#homeMain { display: grid; gap: 22px; }
-details.advanced > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; }
-details.advanced > summary::-webkit-details-marker { display: none; }
-details.advanced > summary::after { content: "Show"; font-size: 13px; color: var(--accent); font-weight: 600; }
-details.advanced[open] > summary::after { content: "Hide"; }
-details.advanced[open] { gap: 16px; }
-details.advanced:not([open]) { gap: 0; }
-.status { display: flex; gap: 14px; align-items: center; border-radius: var(--r-lg); padding: 20px; }
-.status.ok { background: var(--mint-soft); }
-.status b { display: block; font: 650 1.08rem var(--display); }
-.status span:not(.big-check) { display: block; color: var(--muted); font-size: 13.5px; }
-.agree { background: var(--raised); border-radius: var(--r-md); padding: 15px; }
-.rules { background: var(--amber-soft); border-radius: var(--r-md); padding: 15px 17px; font-size: 14px; display: grid; gap: 8px; }
-.rules > b { color: var(--amber); }
-.rules ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 7px; color: var(--muted); }
-.rules ul b { color: var(--ink); }
-ol.guide { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 9px; font-size: 14px; color: var(--muted); }
-ol.guide b { color: var(--ink); }
-.cheer { text-align: center; justify-items: center; overflow: hidden; }
-.cheer-pct { font: 700 4rem/1 var(--display); letter-spacing: -.05em; margin-top: 10px; background: linear-gradient(120deg, #45E0A6, #4F8BFF 55%, #B467FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.confetti { position: absolute; inset: 0; pointer-events: none; }
-.confetti i { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; background: var(--accent); opacity: 0; }
-.confetti i:nth-child(3n) { background: var(--mint); } .confetti i:nth-child(4n) { background: #FF6FA8; }
-.confetti i:nth-child(1){left:6%} .confetti i:nth-child(2){left:14%} .confetti i:nth-child(3){left:23%} .confetti i:nth-child(4){left:31%} .confetti i:nth-child(5){left:40%} .confetti i:nth-child(6){left:48%}
-.confetti i:nth-child(7){left:56%} .confetti i:nth-child(8){left:64%} .confetti i:nth-child(9){left:72%} .confetti i:nth-child(10){left:80%} .confetti i:nth-child(11){left:88%} .confetti i:nth-child(12){left:95%}
-@media (prefers-reduced-motion: no-preference) {
-  .confetti i { animation: fall 2.2s ease-in forwards; }
-  .confetti i:nth-child(2n) { animation-delay: .25s; animation-duration: 2.6s; } .confetti i:nth-child(3n) { animation-delay: .5s; }
-  @keyframes fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(360px) rotate(540deg); } }
-}
-.tabs2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--raised); border-radius: 999px; padding: 4px; }
-.tabs2 button { border: 0; background: none; color: var(--muted); font: 600 14px var(--body); padding: 10px 6px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
-.tabs2 button[aria-selected="true"] { background: var(--ink); color: #14142A; }
+#welcome h1 { font-size: clamp(32px, 9.4vw, 40px); margin-top: 2px; }
+#welcome .seal { width: min(78%, 300px); }
+.steps3 { padding-inline-start: 0; list-style: none; display: grid; gap: 10px; }
+ul.plain, ol.plain { padding-inline-start: 20px; display: grid; gap: 9px; font-size: 15px; color: var(--muted); }
+.plain b { color: var(--ink); font-weight: 600; }
+
+/* forms */
+.field { display: grid; gap: 10px; margin-top: 14px; border: 0; padding: 0; min-width: 0; }
+.field > label, .field > legend, .lab { font-weight: 600; font-size: 15px; padding: 0; }
+.field > legend { margin-bottom: 10px; }
+input:not([type=radio]):not([type=checkbox]):not([type=file]), textarea { font: 17px var(--body); color: var(--ink); background: var(--panel); border: 1.5px solid transparent; border-radius: var(--r-s); min-height: 52px; padding: 12px 15px; width: 100%; min-width: 0; appearance: none; -webkit-appearance: none; }
+textarea { font: 14px/1.5 var(--mono); resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--dim); }
+input:not([type=radio]):not([type=checkbox]):focus, textarea:focus { outline: none; border-color: var(--glow); }
+.money { display: flex; align-items: center; background: var(--panel); border: 1.5px solid transparent; border-radius: var(--r); padding: 0 10px 0 18px; }
+.money:focus-within { border-color: var(--glow); }
+.money > span { font-size: 32px; font-weight: 600; color: var(--muted); }
+.money input:not([type=radio]):not([type=checkbox]):not([type=file]) { font-size: 34px; font-weight: 650; letter-spacing: -.035em; min-height: 72px; background: none; border: 0; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { border: 0; background: var(--panel); border-radius: 99px; min-height: 40px; padding: 0 15px; font-size: 14.5px; font-weight: 550; }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 99px; padding: 4px; }
+.seg label, .seg button { position: relative; border: 0; background: none; border-radius: 99px; min-height: 44px; display: grid; place-items: center; font-weight: 600; font-size: 15px; color: var(--muted); cursor: pointer; }
+.seg input { position: absolute; opacity: 0; inset: 0; }
+.seg label:has(input:checked), .seg button[aria-selected="true"] { background: var(--ink); color: var(--on-ink); }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--glow); outline-offset: 2px; }
+.promise { background: var(--panel); border-radius: var(--r); padding: 18px; display: grid; gap: 12px; margin-top: 18px; }
+.promise p:first-child { font-size: 17px; line-height: 1.45; }
+.check { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; cursor: pointer; }
+.check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--glow); }
+#lkProblems { list-style: none; padding: 0; display: grid; gap: 4px; font-size: 14.5px; }
+.steps { display: grid; gap: 10px; font-size: 15px; color: var(--muted); }
+.steps div { display: flex; gap: 12px; align-items: center; }
+.steps div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--dim); flex: none; }
+.steps .doing, .steps .done { color: var(--ink); } .steps .doing::before { border-color: var(--glow); } .steps .done::before { background: var(--glow); border-color: var(--glow); }
+
+/* settings */
+#tab-settings > section { border-top: 1px solid var(--line); padding: 22px 0 10px; display: grid; gap: 12px; }
+#tab-settings > section:first-of-type { border-top: 0; padding-top: 8px; }
+.checks { list-style: none; padding: 0; display: grid; gap: 5px; font-size: 14.5px; } .checks .bad { color: var(--bad); }
+pre { font: 12px/1.6 var(--mono); background: var(--panel); border-radius: var(--r-s); padding: 13px; margin: 0; overflow-x: auto; color: var(--muted); }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; } pre:empty { display: none; }
+
+/* sheets */
+.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(2,12,9,.72); display: flex; align-items: flex-end; justify-content: center; }
+.sheet > div { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; background: #0A2720; border-radius: 26px 26px 0 0; padding: 26px 20px calc(22px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 16px; }
+.sheet h2 { font-size: 22px; letter-spacing: -.025em; }
+.sheet .money, .sheet .seg, .sheet .note:not(.warnbox), .sheet .addr { background: var(--raised); }
+.sheet .money .btn { background: #205044; }
 .sheet-body { display: grid; gap: 14px; }
-ol.exsteps { margin: 0; padding-inline-start: 20px; display: grid; gap: 12px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
-ol.exsteps b { color: var(--ink); }
-ol.exsteps .addr { margin: 8px 0; color: var(--ink); }
-#exQr { background: #fff; padding: 10px; border-radius: var(--r-md); width: max-content; margin-top: 8px; }
-#exQr img { display: block; width: 180px; height: 180px; image-rendering: pixelated; }
-.exwatch { background: var(--raised); border-radius: var(--r-sm); padding: 13px 15px; font-size: 14px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
-.exwatch::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
-.exwatch.got { background: var(--mint-soft); color: var(--ink); } .exwatch.got::before { background: var(--mint); }
-@media (prefers-reduced-motion: no-preference) { .exwatch:not(.got)::before { animation: pulse 1.4s ease-in-out infinite; } }
-
-/* motion & loading */
-body { overscroll-behavior-y: none; }
-button, .pill { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
-.upd { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: 8px; font-size: 11.5px; color: rgba(245,245,247,.6); }
-.upd::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mint); }
-.loading .big, .loading #walletTotal { color: transparent; border-radius: 12px; }
-.loading .big { width: 210px; }
-.loading .big, .loading #walletTotal, .pot-row.skel { background: linear-gradient(90deg, rgba(255,255,255,.05) 0%, rgba(255,255,255,.11) 50%, rgba(255,255,255,.05) 100%) 0 0 / 200% 100%; }
+@media (min-width: 600px) { .sheet { align-items: center; } .sheet > div { border-radius: 26px; } }
+.addr { font: 600 14px/1.6 var(--mono); border-radius: var(--r-s); padding: 13px 15px; overflow-wrap: anywhere; }
+.qr { background: #fff; padding: 12px; border-radius: var(--r-s); width: max-content; margin: 0 auto; } .qr img { display: block; width: 200px; height: 200px; image-rendering: pixelated; }
+ol.exsteps { padding-inline-start: 22px; display: grid; gap: 14px; font-size: 15px; } ol.exsteps li { min-width: 0; padding-inline-start: 4px; } ol.exsteps li > * + * { margin-top: 10px; }
+.sheet #exWatch.got { background: rgba(255,178,122,.2); }
+#waitBar { position: fixed; inset: auto 12px calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 30; max-width: 456px; margin: 0 auto; background: var(--ink); color: var(--on-ink); border-radius: 20px; padding: 16px; display: grid; gap: 12px; }
+#waitBar span { font-size: 14px; color: #3B5A4F; display: block; margin-top: 2px; }
+#waitBar .btn { background: var(--on-ink); color: var(--ink); } #waitBar #wbStop { background: none; color: var(--on-ink); box-shadow: inset 0 0 0 1.5px #A9BBB0; }
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 40; background: var(--ink); color: var(--on-ink); border-radius: 16px; padding: 13px 18px; font-size: 14.5px; font-weight: 550; width: max-content; max-width: calc(100% - 32px); overflow-wrap: anywhere; }
+body.broken main::before { content: "Safety check failed: this copy of the app does not match the tested code. Do not use it."; display: block; margin-top: 12px; background: var(--bad); color: #2A0702; padding: 14px; border-radius: var(--r-s); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
-  .loading .big, .loading #walletTotal, .pot-row.skel { animation: shimmer 1.3s linear infinite; }
-  .upd::before { animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes shimmer { to { background-position: -200% 0; } }
-  #tab-home:not([hidden]) { animation: fadein .25s ease-out; }
-  section:not(#tab-home):not([hidden]) { animation: slidein .28s var(--ease); }
-  @keyframes fadein { from { opacity: 0; } }
-  @keyframes slidein { from { opacity: 0; transform: translateX(28px); } }
-  @keyframes tabin { from { opacity: 0; transform: translateY(6px); } }
-  details[open] > *:not(summary) { animation: tabin .18s ease-out; }
+  .sheet:not([hidden]) > div { animation: up .28s var(--ease); } @keyframes up { from { transform: translateY(48px); opacity: 0; } }
+  #tab-new:not([hidden]), #tab-settings:not([hidden]) { animation: in .24s var(--ease); } @keyframes in { from { transform: translateX(20px); opacity: 0; } }
 }
-
-/* chips under the balance */
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
-.chips:not(:has(.chip:not([hidden]))) { display: none; }
-.chip { font: 550 12.5px var(--body); padding: 6px 11px; border-radius: 999px; background: rgba(255,255,255,.08); color: rgba(245,245,247,.8); border: 0; font-variant-numeric: tabular-nums; }
-button.chip { cursor: pointer; }
-.chip.up { color: var(--mint); background: var(--mint-soft); }
-.lv-head + .chip { justify-self: center; margin-top: -6px; }
-
-/* savings chart: one line, zero-based, scrub to read any day */
-.chart { --c1: var(--accent); gap: 10px; }
-#lockChart { --c1: var(--g1); }
-.ch-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.ch-top > div:first-child { min-width: 0; }
-html[dir="rtl"] .ch-val { direction: ltr; text-align: right; }
-.ch-label { display: block; font-size: 13px; color: var(--muted); }
-.ch-val .pct { font-size: 13px; font-weight: 600; color: var(--muted); }
-.ch-val { display: block; white-space: nowrap; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.ranges { display: flex; gap: 2px; background: var(--raised); border-radius: 999px; padding: 3px; flex: none; }
-.ranges button { border: 0; background: none; color: var(--muted); font: 600 12px var(--body); padding: 5px 9px; border-radius: 999px; cursor: pointer; }
-.ranges button[aria-pressed="true"] { background: var(--ink); color: #141418; }
-.ch-plot { position: relative; height: 130px; touch-action: pan-y; cursor: crosshair; }
-.ch-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.ch-x { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.35); pointer-events: none; }
-.ch-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--c1); box-shadow: 0 0 0 3px var(--surface); pointer-events: none; }
-.ch-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
-.ch-empty { color: var(--muted); font-size: 13.5px; padding-top: 50px; text-align: center; }
-
-/* levels and badges */
-.badge-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(140deg, var(--g1), var(--g2)); flex: none; }
-.badge-ico svg { width: 22px; height: 22px; }
-.badge-ico.big { width: 84px; height: 84px; margin: 6px auto 0; } .badge-ico.big svg { width: 42px; height: 42px; }
-.cheer-pct:has(.badge-ico) { background: none; }
-.mrow.level { grid-template-columns: 42px minmax(0,1fr) auto; border: 0; padding: 14px 14px 14px 16px; background: var(--surface); }
-.lvbar { display: block; height: 4px; border-radius: 4px; background: rgba(255,255,255,.08); margin-top: 7px; overflow: hidden; }
-.lvbar i { display: block; height: 100%; border-radius: 4px; }
-.lvs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
-.lv { display: grid; justify-items: center; text-align: center; gap: 4px; font-size: 11px; color: var(--faint); }
-.lv .badge-ico { width: 34px; height: 34px; } .lv .badge-ico svg { width: 17px; height: 17px; }
-.lv b { font-size: 11px; font-weight: 600; color: var(--muted); }
-.lv:not(.got) .badge-ico, .bdg:not(.got) .badge-ico { background: var(--raised); color: var(--faint); }
-.lv.got b { color: var(--ink); }
-.badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.bdg { background: var(--surface); border-radius: var(--r-md); padding: 14px 8px 12px; display: grid; justify-items: center; align-content: start; text-align: center; gap: 5px; }
-.bdg b { font-size: 13px; font-weight: 600; line-height: 1.25; }
-.bdg span:not(.badge-ico) { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
-.bdg:not(.got) b { color: var(--muted); }
-.fx { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-
-/* language switch */
-.langswitch { display: inline-flex; gap: 2px; background: var(--raised); border-radius: 999px; padding: 3px; justify-self: end; }
-.langswitch button { border: 0; background: none; color: var(--muted); font: 600 12.5px var(--body); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
-.langswitch button[aria-pressed="true"] { background: var(--ink); color: #141418; }
-.welcome > .langswitch { justify-self: end; margin-bottom: -10px; }
-
-/* Arabic: right to left. Amounts, addresses and the chart stay left to right. */
-html[lang="ar"] { --body: "Onest", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; }
-html[dir="rtl"] body { line-height: 1.6; }
-html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .big, html[dir="rtl"] .page-title, html[dir="rtl"] .welcome-title { letter-spacing: 0; }
-html[dir="rtl"] #backBtn svg, html[dir="rtl"] .chev { transform: scaleX(-1); }
-.big, .lock-amt, .pot-end b, .ch-val, .mini, .mono, .addr, .uri, #walletTotal, .streak b, .cheer-pct { unicode-bidi: isolate; }
-.big, .mono, .addr, .uri, .ch-plot, .ch-axis, input.mono, #liveOut, #appFp { direction: ltr; }
-html[dir="rtl"] .ch-axis { flex-direction: row; }
-html[dir="rtl"] select { background-position: 20px 50%, 15px 50%; padding-right: 15px; padding-left: 36px; }
-@media (prefers-reduced-motion: no-preference) {
-  html[dir="rtl"] section:not(#tab-home):not([hidden]) { animation-name: slidein-rtl; }
-  @keyframes slidein-rtl { from { opacity: 0; transform: translateX(-28px); } }
-}
-/* until the Arabic text is in place, hide the page (it shows anyway after a moment if something goes wrong) */
-.tr-wait main, .tr-wait .sheet { visibility: hidden; animation: tr-show 0s 2.5s forwards; }
-@keyframes tr-show { to { visibility: visible; } }
-#confirm { z-index: 26; } /* the confirm screen always sits above any other sheet */
 </style>
 </head>
-<body>
-<div id="waitBar" hidden role="status">
-  <div class="wb-text"><b>Approve in your wallet</b><span id="wbSub">Your wallet app should open with the request. It can take a few seconds to show up.</span></div>
-  <div class="row"><button class="btn small" id="wbOpen">Open wallet</button><button class="btn ghost small" id="wbStop" hidden>Stop waiting</button></div>
-</div>
-<div class="aurora" aria-hidden="true"></div>
-<main>
-  <header class="topbar" id="topbar">
-    <button class="iconbtn" id="backBtn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
-    <div class="brand" aria-label="TimeVault"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B6CFF"/><stop offset="1" stop-color="#3F7BFF"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="10" fill="url(#lg)"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="16" cy="14.2" r="2.2" fill="#fff"/><rect x="15" y="15" width="2" height="5" rx="1" fill="#fff"/></svg></div>
-    <div class="mini" id="miniTotal" aria-hidden="true"></div>
-    <div class="top-end"><span id="netPill" class="pill" hidden>Not connected</span><button id="connectBtn" class="btn small">Connect wallet</button><button class="iconbtn" data-tab="menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button></div>
+<body data-page="home">
+<main id="main">
+  <header class="topbar">
+    <button class="icon" id="backBtn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <div class="brand">TimeVault</div>
+    <button class="pill" id="netPill">Connect</button>
+    <button class="icon" id="gearBtn" data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
   </header>
 
   <!-- HOME -->
-  <section id="tab-home">
-    <div id="welcome" class="card welcome">
-      <div class="langswitch notr"><button data-lang="en">English</button><button data-lang="ar">العربية</button></div>
-      <h2 class="welcome-title">Savings you can't touch until you reach your goal.</h2>
-      <p class="muted">TimeVault locks your digital dollars (USDC or USDT) in a safe on the blockchain. Nobody can take them out early, not even you. When you reach your goal, the money goes back to your wallet.</p>
-      <ol class="how">
-        <li><b>Connect your wallet</b><span>Any wallet app that supports WalletConnect.</span></li>
-        <li><b>Set a goal</b><span>For example $1,000, plus a backup date in case you never get there.</span></li>
-        <li><b>Add money every payday</b><span>The coach tells you how much. It unlocks when you hit the goal.</span></li>
-      </ol>
-      <button class="btn brass wide" data-connect>Connect wallet</button>
-      <details class="need">
-        <summary>What do I need?</summary>
-        <ul>
-          <li><b>A crypto wallet app</b> such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.</li>
-          <li><b>USDC or USDT on the Arbitrum network.</b> Most exchanges let you withdraw straight to Arbitrum.</li>
-          <li><b>About $1 of ETH on Arbitrum</b> to pay the small network fees (a few cents each time).</li>
+  <div id="tab-home">
+    <div id="welcome">
+      <div class="seal" aria-hidden="true"><canvas id="welcomeSeal"></canvas></div>
+      <h1>Savings you can't touch until you get there.</h1>
+      <p class="muted">Lock USDC or USDT until you reach a goal or a date. Then it goes back to your wallet, and nowhere else.</p>
+      <button class="btn main wide" data-connect>Connect wallet</button>
+      <details class="fold"><summary>What you need first</summary>
+        <ul class="plain">
+          <li><b>A wallet app</b> that supports WalletConnect, such as Tangem, MetaMask or Trust Wallet.</li>
+          <li><b>USDC or USDT on Arbitrum One.</b> You can withdraw it from an exchange. Pick the network Arbitrum One, and send a small test first.</li>
+          <li><b>About $1 of ETH on Arbitrum One</b> for network fees. Each one costs a few cents.</li>
         </ul>
       </details>
-      <details class="need">
-        <summary>How do I get USDC on Arbitrum?</summary>
-        <ol class="guide">
-          <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
-          <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
-          <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
-          <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
-        </ol>
-      </details>
     </div>
 
-    <div id="homeMain">
-      <div class="hero">
-        <div class="big" id="totalLocked">$0.00</div>
-        <span class="label">Total locked <span class="upd" id="upd" hidden>Updating</span></span>
-        <div class="hero-sub"><b id="walletTotal">—</b> in your wallet</div>
-        <div class="chips"><span class="chip" id="monthLine" hidden></span><button class="chip" id="fxLine" hidden></button></div>
-        <div hidden><svg viewBox="0 0 120 120"><g id="dialTicks"></g><circle id="dialFill" cx="60" cy="60" r="40"/></svg><span id="dialPct"></span><span id="dialCap"></span><span id="nextMilestone"></span><span id="lockCount"></span></div>
-        <div class="quick">
-          <button id="quickAdd"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>Add money</button>
-          <button data-tab="new"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>New lock</button>
-          <button data-tab="coach"><span class="qi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span>Got paid</button>
-        </div>
-      </div>
-      <div class="group pad chart" id="homeChart" hidden><div class="ch-top"><div><span class="ch-label"></span><b class="ch-val"></b></div><div class="ranges"><button data-range="1M">1M</button><button data-range="3M">3M</button><button data-range="1Y">1Y</button><button data-range="All">All</button></div></div><div class="ch-plot"></div><div class="ch-axis"></div></div>
-      <p class="notice" id="gasHint" hidden>Your wallet needs a little ETH on the Arbitrum network (about $1) to pay transaction fees.</p>
-      <div id="sweepAlert" class="notice bad sweep" role="alert" hidden></div>
-      <div id="today"></div>
-      <div class="card" id="myGoal" hidden></div>
-      <div class="card" id="mySpend" hidden></div>
-      <div class="card" id="myDca" hidden></div>
-      <button class="group mrow level" id="levelRow" hidden></button>
-      <div class="ledger" id="locks"></div>
-      <button class="link-btn" id="findBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><span class="lbl">Find my locks</span></button>
+    <div id="homeMain" hidden>
+      <div id="focus"></div>
+      <p class="note warnbox" id="offline" hidden>Can't reach Arbitrum right now. These are the last numbers the app saw. Your money is not affected.</p>
+      <p class="note" id="gasHint" hidden>Your wallet needs a little ETH on Arbitrum One, about $1, to pay network fees.</p>
+      <p class="note" id="recoveryNote" role="status" hidden></p>
+      <section class="block" id="listBlock" hidden>
+        <div class="block-head"><h2>All locks</h2><span class="muted" id="total"></span></div>
+        <ul class="locklist" id="locks"></ul>
+        <details id="pastBox" hidden><summary id="pastSum"></summary><ul class="locklist" id="past"></ul></details>
+      </section>
+      <button class="btn wide" id="newBtn" data-tab="new" style="margin-top:20px">New lock</button>
     </div>
-  </section>
+  </div>
 
-  <!-- NEW -->
-  <!-- ONE LOCK -->
-  <section id="tab-lock" hidden><div id="lockView" class="lockview"></div></section>
-
-  <section id="tab-new" hidden>
-    <h1 class="page-title">New lock</h1>
-    <div class="card">
-      <div class="seg" role="radiogroup" aria-label="Lock type">
-        <label class="check" for="typeGoal"><input type="radio" name="lkType" id="typeGoal" checked> <span><b>Savings goal</b><br><span class="small muted">Add money whenever you want. It unlocks when you reach your goal.</span></span></label>
-        <label class="check" for="typeDate"><input type="radio" name="lkType" id="typeDate"> <span><b>Until a date</b><br><span class="small muted">Locked until a date you pick, no matter how much is inside.</span></span></label>
-      </div>
-      <label for="lkGoal" id="goalField">Your goal (in dollars)
-        <input id="lkGoal" inputmode="decimal" placeholder="1000" autocomplete="off">
-        <div class="presets"><button type="button" class="btn ghost small" data-goal="100">$100</button><button type="button" class="btn ghost small" data-goal="500">$500</button><button type="button" class="btn ghost small" data-goal="1000">$1,000</button><button type="button" class="btn ghost small" data-goal="5000">$5,000</button><button type="button" class="btn ghost small" data-goal="10000">$10,000</button></div>
-        <span class="small muted">First time? Try a small goal like $5 to see how it works.</span>
-      </label>
-      <label for="lkDate"><span id="dateLabel">Backup date</span>
-        <input id="lkDate" type="date">
-        <div class="presets"><button type="button" class="btn ghost small" data-months="3">3 months</button><button type="button" class="btn ghost small" data-months="6">6 months</button><button type="button" class="btn ghost small" data-months="12">1 year</button><button type="button" class="btn ghost small" data-months="24">2 years</button></div>
-        <span class="small muted" id="dateHint">If you haven't reached the goal by this date, the lock opens anyway, so your money is never stuck forever.</span>
-      </label>
-      <label for="lkToken">Which coin<select id="lkToken"><option value="USDC">USDC</option><option value="USDT">USDT</option></select>
-        <span class="small muted">Both are worth $1 each. Pick the one you have.</span>
-      </label>
-      <label for="lkAmount"><span id="amountLabel">Add money now (optional)</span>
-        <div class="inline"><input id="lkAmount" inputmode="decimal" placeholder="0.00" autocomplete="off"><button class="btn ghost small" id="lkMax" type="button">All</button></div>
-        <span class="small muted" id="lkBal"></span>
-      </label>
-      <label for="lkName">Name it (optional)<input id="lkName" maxlength="40" placeholder="e.g. New car" autocomplete="off"></label>
-      <div class="rules">
-        <b>Before you lock</b>
-        <ul>
-          <li><b>There is no early exit.</b> Not for emergencies, not for anyone. Only lock money you know you won't need.</li>
-          <li><b>Keep a buffer outside.</b> Leave at least 1 to 2 months of spending in your wallet.</li>
-          <li><b>Anyone can add to your goal.</b> If someone sends coins to your lock and it reaches the goal, it opens early. The money still only goes to you.</li>
-          <li><b>Only the lock's own coin, on Arbitrum One.</b> You can add money from your wallet or straight from an exchange. Any other coin or network sent to a lock is lost forever.</li>
-        </ul>
-      </div>
-      <div class="summary" id="lkSummary"></div>
-      <label class="check agree" for="lkAgree"><input type="checkbox" id="lkAgree"> <span id="lkAgreeText"></span></label>
-      <button class="btn brass wide" id="lkGo" disabled>Create lock</button>
-      <div class="steps" id="lkSteps" hidden>
-        <div id="st1">Create the lock (approve in your wallet)</div>
-        <div id="st2">Check the new lock is genuine</div>
-        <div id="st3">Add the money (approve in your wallet)</div>
-      </div>
+  <!-- NEW LOCK -->
+  <div id="tab-new" hidden>
+    <h1>New lock</h1>
+    <div class="seg" role="radiogroup" aria-label="When it opens">
+      <label><input type="radio" name="lkType" id="typeGoal" checked>At a goal</label>
+      <label><input type="radio" name="lkType" id="typeDate">On a date</label>
     </div>
-  </section>
-
-  <!-- COACH -->
-  <section id="tab-coach" hidden>
-    <h1 class="page-title">Got paid</h1>
-    <div class="card" id="gpCard">
-      <p class="small muted" id="gpRule"></p>
-      <label for="gpAmount">How much did you get paid?<input id="gpAmount" inputmode="decimal" placeholder="e.g. 150" autocomplete="off"></label>
-      <div class="summary" id="gpOut"></div>
-      <div class="row"><button class="btn brass" id="gpLock" hidden>Lock</button><button class="btn" id="gpDone" hidden>Done</button></div>
-      <div id="gpLog"></div>
+    <div class="field" id="goalField">
+      <label for="lkGoal">How much do you want to save?</label>
+      <div class="money"><span>$</span><input id="lkGoal" inputmode="decimal" placeholder="1000" autocomplete="off"></div>
+      <div class="chips"><button type="button" data-goal="500">$500</button><button type="button" data-goal="1000">$1,000</button><button type="button" data-goal="5000">$5,000</button><button type="button" data-goal="10000">$10,000</button></div>
     </div>
-    <details class="card advanced" id="mySetup">
-      <summary><h2>My setup</h2></summary>
-      <p class="small muted">Fill this in once. Nothing here moves money or connects to Binance: you log Binance amounts yourself.</p>
-      <label for="myMode">Claude plan<select id="myMode"><option value="max">Claude Max $100</option><option value="pro">Claude Pro $20</option></select></label>
-      <div class="row">
-        <label for="myGoalIn" style="flex:1;min-width:140px">Savings goal (USDC)<input id="myGoalIn" inputmode="decimal" placeholder="5000"></label>
-        <label for="myIncome" style="flex:1;min-width:140px">Usual income per month<input id="myIncome" inputmode="decimal" placeholder="600"></label>
-      </div>
-      <label for="cTarget">Save into<select id="cTarget"></select></label>
-      <label for="myBackup">Backup unlock date<input id="myBackup" type="date"><span class="small muted" style="font-weight:400">Only used when you have no goal lock. A lock's own date always wins.</span></label>
-      <div class="row">
-        <label for="myFood" style="flex:1;min-width:140px">Food delivery cap<input id="myFood" inputmode="decimal" placeholder="50"></label>
-        <label for="myFun" style="flex:1;min-width:140px">Fun cap<input id="myFun" inputmode="decimal" placeholder="50"></label>
-      </div>
-      <div class="row">
-        <label for="myBtcPct" style="flex:1;min-width:140px">BTC share of buys, %<input id="myBtcPct" inputmode="decimal" placeholder="70"><span class="small muted" style="font-weight:400" id="myBtcNote"></span></label>
-        <label for="mySweepAt" style="flex:1;min-width:140px">Move to Tangem at<input id="mySweepAt" inputmode="decimal" placeholder="400"></label>
-      </div>
-      <label class="check"><input type="checkbox" id="myOn"><span>Show my goal, spending and BTC/ETH cards on the home screen</span></label>
-      <div class="row"><button class="btn small" id="notifyBtn" hidden>Remind me before my locks open</button></div>
-      <p class="small" id="notifyNote" hidden></p>
-      <p class="small muted">Your setup stays on this phone.</p>
-    </details>
-    <div class="card">
-      <div class="section-head"><h2>Your streak</h2></div>
-      <div class="streak"><b id="streakNum">0</b><span class="muted">months in a row you saved</span></div>
-      <div id="history"></div>
+    <div class="field">
+      <label for="lkDate" id="dateLabel">Backup date</label>
+      <p class="small muted" id="dateHint">If you never reach the goal, it opens on this date anyway.</p>
+      <div class="chips"><button type="button" data-months="6">6 months</button><button type="button" data-months="12">1 year</button><button type="button" data-months="24">2 years</button><button type="button" data-months="60">5 years</button></div>
+      <input id="lkDate" type="date">
     </div>
-    <div class="card">
-      <div class="section-head"><h2>Money lessons</h2><span class="small muted" id="lessonCount"></span></div>
-      <div id="lessons"></div>
+    <fieldset class="field">
+      <legend>Coin</legend>
+      <div class="seg"><label><input type="radio" name="lkCoin" value="USDC" id="coinUSDC" checked>USDC</label><label><input type="radio" name="lkCoin" value="USDT" id="coinUSDT">USDT</label></div>
+    </fieldset>
+    <div class="field">
+      <label for="lkAmount" id="amountLabel">Add money now (optional)</label>
+      <div class="money"><span>$</span><input id="lkAmount" inputmode="decimal" placeholder="0" autocomplete="off"><button class="btn" id="lkMax" type="button">All</button></div>
+      <p class="small muted" id="lkBal"></p>
     </div>
-  </section>
-
-  <!-- ACHIEVEMENTS -->
-  <section id="tab-badges" hidden>
-    <h1 class="page-title">Achievements</h1>
-    <div class="group pad"><span class="label">Levels, by how much you have locked</span><div class="lvs" id="lvList"></div></div>
-    <div class="section-head"><h2>Badges</h2><span class="small muted" id="badgeCount"></span></div>
-    <div class="badges" id="badgeGrid"></div>
-    <p class="small muted">Badges and levels are just for fun. They never touch your money.</p>
-  </section>
-
-  <!-- MENU -->
-  <section id="tab-menu" hidden>
-    <h1 class="page-title">Menu</h1>
-    <div class="group">
-      <div class="mrow"><span class="mico" style="--g1:#7C5CFF;--g2:#4F8BFF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M15.5 14.5h2"/></svg></span><span class="mmid"><b>Wallet</b><span id="menuWallet">Not connected</span></span><button class="btn small" data-connect>Connect wallet</button></div>
-      <p class="small muted mnote" id="walletLine"></p>
+    <div class="field"><label for="lkName">Name (optional)</label><input id="lkName" maxlength="40" placeholder="New car" autocomplete="off"></div>
+    <div class="promise">
+      <p id="lkPromise"></p>
+      <ul class="plain">
+        <li><b>There is no early exit</b>, not even in an emergency. Keep 1 to 2 months of spending outside.</li>
+        <li><b>Only send this lock its own coin, on Arbitrum One.</b> Anything else sent to it is lost forever.</li>
+        <li id="anyoneRule"><b>Anyone can add to it.</b> If someone else fills the goal, it opens early, but it still only pays you.</li>
+      </ul>
+      <label class="check"><input type="checkbox" id="lkAgree"><span>I understand nobody can open this early, including me.</span></label>
     </div>
-    <div class="group">
-      <button class="mrow" data-tab="new"><span class="mico" style="--g1:#1FC7B6;--g2:#52E08F"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span><span class="mmid"><b>New lock</b><span>Start a savings goal or a date lock</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="coach"><span class="mico" style="--g1:#FFB547;--g2:#FF7A59"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><span class="mmid"><b>Got paid</b><span>Split a payment, your setup, streak and lessons</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="badges"><span class="mico" style="--g1:#C9971C;--g2:#FFD66B"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14.5" r="5.5"/><path d="M8.5 9.8L6 3.5h4l2 4 2-4h4l-2.5 6.3"/></svg></span><span class="mmid"><b>Achievements</b><span>Your level and badges</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="safety"><span class="mico" style="--g1:#22B573;--g2:#45E0A6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.6v5.6c0 4.2-3 7.5-7 8.8-4-1.3-7-4.6-7-8.8V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg></span><span class="mmid"><b>Safety</b><span>How your money is protected</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="mrow" data-tab="setup"><span class="mico" style="--g1:#5C6070;--g2:#8A8F9E"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span><span class="mmid"><b>Settings</b><span>Wallet help, backups, hidden locks</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
-    </div>
-    <div class="group">
-      <div class="mrow"><span class="mico" style="--g1:#4F8BFF;--g2:#22C7E8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5s1.2-5.9 3.6-8.5z"/></svg></span><span class="mmid"><b>Language</b><span class="notr">English · العربية</span></span><div class="langswitch notr"><button data-lang="en">English</button><button data-lang="ar">العربية</button></div></div>
-    </div>
-    <div class="group">
-      <a class="mrow" href="https://github.com/relive202/timevault" target="_blank" rel="noopener noreferrer"><span class="mico" style="--g1:#3A3A40;--g2:#55555C"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12"/></svg></span><span class="mmid"><b>Source code</b><span>Open on GitHub</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a>
-    </div>
-    <p class="ver">TimeVault for USDC and USDT on Arbitrum One</p>
-  </section>
+    <ul id="lkProblems" role="status"></ul>
+    <button class="btn main wide" id="lkGo" disabled>Create lock</button>
+    <div class="steps" id="lkSteps" hidden><div id="st1">Create the lock (approve in your wallet)</div><div id="st2">Check the new lock is genuine</div><div id="st3"></div></div>
+  </div>
 
   <!-- SETTINGS -->
-  <section id="tab-setup" hidden>
-    <h1 class="page-title">Settings</h1>
-    <div class="card">
-      <h2>Show in my currency</h2>
-      <p class="small muted">Type today's rate and TimeVault also shows your savings in your own currency. Nothing is fetched from the internet: you choose the rate, so it is only as up to date as you keep it.</p>
-      <div class="fx"><label for="fxCode">Currency<select id="fxCode"><option>LYD</option><option>EGP</option><option>TND</option><option>DZD</option><option>MAD</option><option>EUR</option><option>GBP</option><option>TRY</option><option>AED</option><option>SAR</option></select></label><label for="fxRate">1 USD =<input id="fxRate" inputmode="decimal" placeholder="e.g. 7.5" autocomplete="off"></label></div>
-      <p class="small muted" id="fxNote">Leave the rate empty and save to turn it off.</p>
-      <div class="row"><button class="btn small" id="fxSave">Save rate</button></div>
-    </div>
-    <div class="card">
+  <div id="tab-settings" hidden>
+    <h1>Settings</h1>
+    <section>
       <h2>Wallet</h2>
-      <p class="small muted">TimeVault works with any wallet app that supports WalletConnect, such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet. Your wallet must be set to the <b>Arbitrum</b> network.</p>
-      <div class="row"><button class="btn small" data-connect>Connect wallet</button><button class="btn ghost small" id="copyMine" hidden>Copy my wallet address</button></div>
-      <details class="need">
-        <summary>How do I get USDC on Arbitrum?</summary>
-        <ol class="guide">
-          <li><b>Get a wallet app</b> that supports WalletConnect, such as MetaMask, Trust Wallet or Tangem, and write down its recovery phrase on paper.</li>
-          <li><b>Buy USDT or USDC on an exchange.</b> Many people buy with local money through the exchange's <b>P2P</b> market (for example on Binance, Bybit or OKX).</li>
-          <li><b>Withdraw to your wallet on the Arbitrum network.</b> Paste your wallet address and choose the network <b>Arbitrum One</b>. Any other network and the coins won't show up here.</li>
-          <li><b>Also withdraw a little ETH on Arbitrum One</b>, about $1 to $2. It pays the network fees, which are a few cents each time.</li>
-          <li><b>Send a small test first</b>, like $5, and check it arrives before sending more.</li>
-        </ol>
+      <dl class="facts" id="walletFacts"></dl>
+      <div class="row"><button class="btn" data-connect>Connect wallet</button><button class="btn" id="copyMine" hidden>Copy my address</button></div>
+    </section>
+    <section id="remindBox" hidden>
+      <h2>Reminders</h2>
+      <p class="small muted" id="notifyNote">Get a notification the day before a lock opens, and when it opens.</p>
+      <div class="row"><button class="btn" id="notifyBtn">Turn on reminders</button></div>
+    </section>
+    <section>
+      <h2>Missing a lock?</h2>
+      <p class="small muted">Your locks live on the blockchain, not in this app. If one isn't showing, search for it.</p>
+      <div class="row"><button class="btn main" id="findBtn">Find my locks</button><button class="btn" id="exportBtn">Save a backup list</button></div>
+      <p class="note" id="findNote" role="status" hidden></p>
+      <details class="fold"><summary>Add one by hand</summary>
+        <div class="stack">
+          <label class="lab" for="addLock">Lock address, creation transaction, or backup text</label>
+          <textarea id="addLock" rows="3" maxlength="2000000" placeholder="0x…" autocomplete="off" spellcheck="false"></textarea>
+          <p class="small muted">Never type a recovery phrase here. Each lock is checked on the blockchain before it is added.</p>
+          <div class="row"><button class="btn" id="addLockBtn">Check and add</button><button class="btn" id="fileBtn">Open backup file</button></div>
+          <input type="file" accept=".json,application/json" id="backupFile" hidden>
+        </div>
       </details>
-    </div>
-    <div class="card">
-      <h2>Your locks</h2>
-      <p class="small muted">Your money is kept on the blockchain, not in this app. If you lose your phone, install TimeVault again, connect the same wallet and tap <b>Find my locks</b> on the Savings screen.</p>
-      <label for="addLock">Add a lock by its address<div class="inline"><input id="addLock" class="mono" placeholder="0x…" autocomplete="off"><button class="btn ghost small" id="addLockBtn">Check &amp; add</button></div></label>
-      <div class="row"><button class="btn ghost small" id="exportBtn">Save a backup list</button><button class="btn ghost small" id="unhideBtn">Show hidden locks</button></div>
-    </div>
-    <details class="card advanced">
-      <summary><h2>Advanced</h2></summary>
-      <label for="watchAddr">View someone's savings (read-only)<div class="inline"><input id="watchAddr" class="mono" placeholder="Wallet address 0x…" autocomplete="off"><button class="btn ghost small" id="watchSave">View</button></div></label>
-      <label for="wcId">Your own WalletConnect Project ID<input id="wcId" autocomplete="off" placeholder="Leave empty to use the built-in one"></label>
-      <p class="small muted" id="wcIdHint">Only needed if you run your own copy of TimeVault. Get one free at <a href="https://cloud.reown.com" target="_blank" rel="noopener noreferrer">cloud.reown.com</a>.</p>
-      <div class="row"><button class="btn ghost small" id="wcSave">Save</button></div>
-    </details>
-  </section>
-
-  <!-- SAFETY -->
-  <section id="tab-safety" hidden>
-    <h1 class="page-title">Safety</h1>
-    <div class="status ok" id="safeOk"><span class="big-check">✓</span><div><b>All safety checks passed</b><span>This copy of the app matches the tested code.</span></div></div>
-    <div class="notice bad" id="selfBanner" hidden>Safety check failed. This copy of the app doesn't match the tested code. Don't use it to move money.</div>
-    <div class="card">
-      <h2>How your money is protected</h2>
-      <ul class="protect">
-        <li><b>Nobody can take it out early</b><span class="small muted">Not you, not the people who made this app, not a hacker. The lock is a contract on the blockchain with no owner, no admin and no back door. It can only pay out to your wallet.</span></li>
-        <li><b>Proven, tested code</b><span class="small muted">Built on OpenZeppelin's widely used, audited timelock contract and tested 53 ways, including 560 random actions and attacks on the app.</span></li>
-        <li><b>Fake locks are refused</b><span class="small muted">Before every deposit, the app checks that the lock's code matches the tested code exactly, using 4 separate servers.</span></li>
-        <li><b>You approve everything</b><span class="small muted">The app can't move money by itself. Every action needs your approval in your wallet, and the app shows you the address first.</span></li>
+    </section>
+    <section>
+      <h2>Safety</h2>
+      <p class="note warnbox" id="selfBanner" hidden>Safety check failed. This copy of the app doesn't match the tested code. Don't use it to move money.</p>
+      <ul class="plain">
+        <li><b>No owner, no back door.</b> A lock can only ever pay your own wallet.</li>
+        <li><b>Fake locks are refused.</b> Before money moves, the lock's code is compared byte for byte on several servers.</li>
+        <li><b>You approve everything</b> in your wallet. The app never sees your keys.</li>
+        <li><b>Not audited by a firm.</b> The goal lock is a small change to audited OpenZeppelin code.</li>
       </ul>
-    </div>
-    <div class="card">
-      <h2>Check my locks</h2>
-      <p class="small muted">Re-checks every lock you have against 4 independent servers.</p>
-      <div class="row"><button class="btn small" id="liveCheck">Run check</button></div>
-      <pre class="wrap" id="liveOut"></pre>
-    </div>
-    <details class="card advanced">
-      <summary><h2>Technical details</h2></summary>
-      <ul class="checks" id="selfList"></ul>
-      <span class="label">Code fingerprints</span>
-      <pre class="wrap" id="appFp"></pre>
-      <p class="small muted">These should match FINGERPRINTS.txt on GitHub. <a id="testsLink" href="tests.html" target="_blank" rel="noopener">Run the 53 safety tests yourself.</a></p>
-      <span class="label">Publish a lock's code on Arbiscan</span>
-      <ol class="small" style="margin:0;padding-inline-start:20px;display:grid;gap:4px">
-        <li>Get the file for your lock type below.</li>
-        <li>On Arbiscan, open your lock address → Contract → Verify and Publish.</li>
-        <li>Choose Solidity (Standard-Json-Input), compiler v0.8.24+commit.e11b9ed9, license MIT, and upload the file.</li>
-      </ol>
-      <div class="row"><button class="btn ghost small" id="dlVerifyGoal">Goal lock file</button><button class="btn ghost small" id="dlVerifyDate">Date lock file</button></div>
-      <details><summary>Read the goal lock contract</summary><pre>{{GT_SOURCE_HTML}}</pre></details>
-      <details><summary>Read the date lock contract (OpenZeppelin)</summary><pre>{{TT_SOURCE_HTML}}</pre></details>
-    </details>
-  </section>
+      <div class="row"><button class="btn" id="liveCheck">Check my locks now</button></div>
+      <pre class="wrap" id="liveOut" role="status"></pre>
+      <details class="fold"><summary>Technical details</summary>
+        <div class="stack">
+          <ul class="checks" id="selfList"></ul>
+          <pre class="wrap" id="appFp"></pre>
+          <p class="small muted">These should match FINGERPRINTS.txt on <a href="https://github.com/relive202/timevault" target="_blank" rel="noopener noreferrer">GitHub</a>. You can also <a id="testsLink" href="tests.html" target="_blank" rel="noopener">run the 53 safety tests</a>.</p>
+          <p class="small muted">To publish a lock's code on Arbiscan, open its address there, then Contract, Verify and Publish, Standard-Json-Input, compiler v0.8.24+commit.e11b9ed9, license MIT, and upload the matching file.</p>
+          <div class="row"><button class="btn" id="dlVerifyGoal">Goal lock file</button><button class="btn" id="dlVerifyDate">Date lock file</button></div>
+          <details><summary>Goal lock contract</summary><pre>{{GT_SOURCE_HTML}}</pre></details>
+          <details><summary>Date lock contract (OpenZeppelin)</summary><pre>{{TT_SOURCE_HTML}}</pre></details>
+        </div>
+      </details>
+    </section>
+  </div>
 </main>
 
+<div class="sheet" id="qrBox" hidden role="dialog" aria-modal="true" aria-labelledby="wcTitle"><div>
+  <h2 id="wcTitle">Connect your wallet</h2>
+  <p class="muted">Approve the connection in your wallet, then come back here.</p>
+  <button class="btn main wide" id="openWallet">Open my wallet app</button>
+  <div class="qr" id="qr"></div>
+  <p class="small muted">Nothing opened? Copy the link and paste it into your wallet's WalletConnect or scan screen.</p>
+  <div class="row"><button class="btn" id="copyUri">Copy link</button><button class="btn" id="cancelWc">Cancel</button></div>
+</div></div>
 
-<div class="sheet" id="qrBox" hidden role="dialog" aria-modal="true" aria-labelledby="wcTitle">
-  <div class="card">
-    <h2 id="wcTitle">Connect your wallet</h2>
-    <button class="btn brass wide" id="openWallet">Open my wallet app</button>
-    <p class="small muted">Approve the connection in your wallet, then come back here.</p>
-    <details class="need">
-      <summary>Wallet didn't open?</summary>
-      <p class="small">Tap <b>Copy link</b>. In your wallet app, find <b>WalletConnect</b> (often a scan button in the top corner) and paste the link.</p>
-      <div class="row"><button class="btn ghost small" id="copyUri">Copy link</button></div>
-      <p class="uri" id="uriText"></p>
-    </details>
-    <details class="need">
-      <summary>Wallet on another device?</summary>
-      <p class="small">Scan this code with your wallet app's WalletConnect scanner.</p>
-      <div id="qr"></div>
-    </details>
-    <button class="btn ghost wide" id="cancelWc">Cancel</button>
-  </div>
-</div>
+<div class="sheet" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cfTitle"><div>
+  <h2 id="cfTitle"></h2>
+  <p id="cfText"></p>
+  <p class="small muted" id="cfLead"></p>
+  <div class="addr" id="cfAddr"></div>
+  <p class="small muted">If your wallet shows a different address, reject it there.</p>
+  <button class="btn main wide" id="cfGo">Continue to my wallet</button>
+  <button class="btn wide" id="cfNo">Cancel</button>
+</div></div>
 
-<div class="sheet" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="cfTitle">
-  <div class="card">
-    <h2 id="cfTitle"></h2>
-    <p class="small" id="cfText"></p>
-    <p class="small muted" id="cfLead"></p>
-    <div class="addr" id="cfAddr"></div>
-    <p class="small muted">Your wallet should show this same address. If it shows anything different, reject it in your wallet.</p>
-    <div class="row"><button class="btn brass" id="cfGo">Continue to my wallet</button><button class="btn ghost" id="cfNo">Cancel</button></div>
+<div class="sheet" id="depSheet" hidden role="dialog" aria-modal="true" aria-labelledby="depTitle"><div>
+  <h2 id="depTitle">Add money</h2>
+  <div class="seg" role="tablist"><button role="tab" id="depTabWallet" aria-selected="true">From my wallet</button><button role="tab" id="depTabEx" aria-selected="false">From an exchange</button></div>
+  <div id="depWallet" class="sheet-body">
+    <div class="money"><span>$</span><input id="depAmount" aria-label="Amount" inputmode="decimal" placeholder="0" autocomplete="off"><button class="btn" id="depMax" type="button">All</button></div>
+    <p class="small muted" id="depBal"></p>
+    <button class="btn main wide" id="depGo">Add money</button>
+    <button class="btn wide" id="depClose">Cancel</button>
   </div>
-</div>
+  <div id="depEx" class="sheet-body" hidden>
+    <p class="note warnbox">A mistake here can't be undone. The wrong coin or network means the money is lost forever.</p>
+    <ol class="exsteps">
+      <li>On the exchange, choose Withdraw and pick the coin <b id="exCoin">USDC</b>.</li>
+      <li>Pick the network <b>Arbitrum One</b>.</li>
+      <li><span>Check that the token contract the exchange shows is exactly this one. If it says USDC.e or bridged, or you can't check it, stop.</span>
+        <div class="addr" id="exContract"></div>
+        <label class="check"><input type="checkbox" id="exAgree" disabled><span>The network is Arbitrum One and the contract matches.</span></label></li>
+      <li><span>Send to this lock address. Copy it only from here, never from your history.</span>
+        <div class="addr" id="exAddr"></div>
+        <p class="small muted" id="exOpens"></p>
+        <div class="row"><button class="btn" id="exCopy">Copy address</button><button class="btn" id="exQrBtn">Show QR code</button></div>
+        <div class="qr" id="exQr" hidden></div></li>
+      <li>Send $5 first and wait for it to show up here.</li>
+    </ol>
+    <p class="note" id="exWatch" role="status">Waiting for money to arrive…</p>
+    <button class="btn wide" id="exClose">Done</button>
+  </div>
+</div></div>
 
-<div class="sheet" id="depSheet" hidden role="dialog" aria-modal="true" aria-labelledby="depTitle">
-  <div class="card">
-    <h2 id="depTitle">Add money</h2>
-    <div class="tabs2" role="tablist">
-      <button role="tab" id="depTabWallet" aria-selected="true">From my wallet</button>
-      <button role="tab" id="depTabEx" aria-selected="false">From an exchange</button>
-    </div>
-    <div id="depWallet" class="sheet-body">
-      <label for="depAmount">Amount<div class="inline"><input id="depAmount" inputmode="decimal" placeholder="0.00" autocomplete="off"><button class="btn ghost small" id="depMax" type="button">All</button></div><span class="small muted" id="depBal"></span></label>
-      <p class="small muted">Once it's in, it stays locked until the lock opens.</p>
-      <div class="row"><button class="btn brass" id="depGo">Add money</button><button class="btn ghost" id="depClose">Cancel</button></div>
-    </div>
-    <div id="depEx" class="sheet-body" hidden>
-      <p class="small muted">Send straight from Binance, Bybit, OKX or any exchange into this lock. Follow every step: a mistake here can't be undone.</p>
-      <p class="small caution"><b>Wrong coins are lost forever.</b> This lock can only ever pay out the one coin it was made for. Many exchanges send <b>USDC.e</b> (bridged USDC) on Arbitrum, and that coin, or any other, sent here can never be taken out, by you or anyone.</p>
-      <ol class="exsteps">
-        <li>On the exchange, choose <b>Withdraw</b> and pick the coin <b id="exCoin">USDC</b>.</li>
-        <li>Pick the network <b>Arbitrum One</b>. Not Ethereum, not Arbitrum Nova, not any other.</li>
-        <li>Paste this lock's address:
-          <div class="addr" id="exAddr"></div>
-          <p class="small" id="exOpens"></p>
-          <div class="row"><button class="btn small" id="exCopy">Copy address</button><button class="btn ghost small" id="exQrBtn">Show QR code</button></div>
-          <div id="exQr" hidden></div>
-        </li>
-        <li>Check the coin is right. If the exchange shows the coin's contract, it must end in <b id="exContract"></b>. If it says <b>USDC.e</b> or <b>Bridged USDC</b>, stop: that coin would be stuck forever.</li>
-        <li><b>Send a small test first</b>, like $5, and wait for it to show up here.</li>
-      </ol>
-      <p class="small caution">Only copy the address from this screen. Never copy it from your wallet's or exchange's history: scammers send tiny amounts from look-alike addresses so a fake one shows up there.</p>
-      <div class="exwatch" id="exWatch">Waiting for money to arrive…</div>
-      <button class="btn ghost wide" id="exClose">Done</button>
-    </div>
-  </div>
-</div>
-<div class="sheet" id="cheer" hidden role="dialog" aria-modal="true" aria-labelledby="cheerTitle">
-  <div class="card cheer">
-    <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="cheer-pct" id="cheerPct"></div>
-    <h2 id="cheerTitle"></h2>
-    <p class="muted" id="cheerText"></p>
-    <button class="btn brass wide" id="cheerOk">Keep going</button>
-  </div>
-</div>
+<div id="waitBar" hidden role="status"><div><b>Approve in your wallet</b><span id="wbSub"></span></div><div class="row"><button class="btn" id="wbOpen">Open wallet</button><button class="btn" id="wbStop" hidden>Stop waiting</button></div></div>
 <div id="toast" hidden role="status"></div>
 
 <script>{{SHIM}}</script>

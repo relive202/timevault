@@ -6,15 +6,13 @@ h256 = lambda s: "'sha256-" + base64.b64encode(hashlib.sha256(s.encode('utf-8'))
 
 core = rd('core.js').replace("'__TT_BYTECODE__'", "'" + rr('tt_bytecode.txt').strip() + "'").replace("'__GT_BYTECODE__'", "'" + rr('gt_bytecode.txt').strip() + "'")
 assert '__TT_BYTECODE__' not in core and '__GT_BYTECODE__' not in core
-app = (rd('i18n_ar.js') + '\n' if os.path.exists(os.path.join(D, 'i18n_ar.js')) else '') + rd('app.js'); tests = rd('tests.js')
+app = rd('app.js'); tests = rd('tests.js')
 _wc = rd('walletconnect_project_id.txt').strip() if os.path.exists(os.path.join(D, 'walletconnect_project_id.txt')) else ''
 assert _wc == '' or re.fullmatch(r'[0-9a-f]{32}', _wc), 'walletconnect_project_id.txt must hold a 32-character Project ID'
 if _wc: app = app.replace('__WC_PROJECT_ID__', _wc)
 oz = json.loads(rd('oz.json'), object_pairs_hook=dict)
 goal_src = rr('GoalTimelock.sol')
 shim = "window.process = { env: { NODE_ENV: 'production' } };"
-# runs first, in <head>: sets Arabic right-to-left before anything is drawn (the page stays hidden until the text is translated)
-headjs = "try{var l=localStorage.getItem('tv3.lang');if(l!=='en'&&l!=='ar')l=/^ar/i.test(navigator.language||'')?'ar':'en';if(l==='ar'){var h=document.documentElement;h.lang='ar';h.dir='rtl';h.className+=' tr-wait';}}catch(e){}"
 sources = 'window.TV_SOURCES = ' + json.dumps({'oz': oz, 'goal': goal_src}, ensure_ascii=False).replace('</', '<\\/') + ';'
 runner = rd('runner.js').replace('__MOCK_BYTECODE__', rr('mock_bytecode.txt').strip()).replace('__FAKE_BYTECODE__', rd('fake_bytecode.txt').strip())
 for s in (core, app, tests, runner, sources): assert '</script' not in s.lower()
@@ -26,11 +24,11 @@ FONT_URL = 'https://cdn.jsdelivr.net/npm/@fontsource-variable/onest@5.3.1/files/
 FONT_SRI = 'sha384-eK/AAu5ejuTBWzZ9y0bAI6JHW9gA9KPGaWtZkXBV4ObhImcx0g4tUmJbA14iRflG'
 RPC_HOSTS = 'https://arb1.arbitrum.io https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://arbitrum.meowrpc.com'
 WC_HOSTS = 'wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com https://*.reown.com https://*.web3modal.org https://*.web3modal.com'
-app_csp = ("default-src 'none'; script-src " + ' '.join(h256(x) for x in (headjs, shim, sources, core, app)) + ' ' + ' '.join(LIBS) +
+app_csp = ("default-src 'none'; script-src " + ' '.join(h256(x) for x in (shim, sources, core, app)) + ' ' + ' '.join(LIBS) +
            "; style-src 'unsafe-inline'; font-src " + FONT_URL + "; img-src 'self' data: blob:; connect-src " + RPC_HOSTS + ' ' + WC_HOSTS +
            "; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'")
 index = rd('index.template.html')
-for k, v in {'{{CSP}}': app_csp, '{{HEADJS}}': headjs, '{{FONT_URL}}': FONT_URL, '{{SHIM}}': shim, '{{SOURCES}}': sources, '{{CORE}}': core, '{{APP}}': app,
+for k, v in {'{{CSP}}': app_csp, '{{FONT_URL}}': FONT_URL, '{{SHIM}}': shim, '{{SOURCES}}': sources, '{{CORE}}': core, '{{APP}}': app,
              '{{GT_SOURCE_HTML}}': html.escape(goal_src), '{{TT_SOURCE_HTML}}': html.escape(oz['@openzeppelin/contracts/token/ERC20/utils/TokenTimelock.sol'])}.items():
     assert k in index, k; index = index.replace(k, v)
 
@@ -45,26 +43,26 @@ out = os.path.join(D, 'dist'); os.makedirs(out, exist_ok=True)
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(index)
 open(os.path.join(out, 'tests.html'), 'w', encoding='utf-8').write(tpage)
 json.dump({'name': 'TimeVault', 'short_name': 'TimeVault', 'description': 'Lock your savings until you reach your goal.', 'start_url': './', 'scope': './',
-           'display': 'standalone', 'background_color': '#0F0F12', 'theme_color': '#0F0F12',
+           'display': 'standalone', 'background_color': '#06201A', 'theme_color': '#06201A',
            'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
                      {'src': 'icon-512-maskable.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]},
           open(os.path.join(out, 'manifest.webmanifest'), 'w'), indent=2)
 
 # icons
 from PIL import Image, ImageDraw
-def icon(size, maskable=False):
+def icon(size, maskable=False):  # the seal: an apricot ring, three quarters inked, around a keyhole
     s = 4; S = size * s; im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    pad = 0 if maskable else int(S * 0.06); r = 0 if maskable else int(S * 0.22)
-    g = Image.new('RGBA', (S, S)); gd = ImageDraw.Draw(g)
-    for i in range(2 * S):  # diagonal gradient #8B6CFF -> #3F7BFF
-        k = i / (2 * S); gd.line([(i, 0), (0, i)], fill=(int(139 + (63 - 139) * k), int(108 + (123 - 108) * k), 255, 255), width=2)
-    m = Image.new('L', (S, S), 0); ImageDraw.Draw(m).rounded_rectangle([pad, pad, S - pad, S - pad], radius=r, fill=255)
-    im.paste(g, (0, 0), m)
-    c = S / 2; R = S * (0.25 if maskable else 0.29); w = int(S * 0.065)
-    d.ellipse([c - R, c - R, c + R, c + R], outline=(255, 255, 255, 255), width=w)
-    k = S * 0.068; d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=(255, 255, 255, 255))
-    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=(255, 255, 255, 255))
+    pad = 0 if maskable else int(S * 0.04); r = 0 if maskable else int(S * 0.23)
+    d.rounded_rectangle([pad, pad, S - pad, S - pad], radius=r, fill=(11, 51, 41, 255))
+    seal(d, S / 2, S * (0.25 if maskable else 0.31), S)
     return im.resize((size, size), Image.LANCZOS)
+def seal(d, c, R, S):
+    w = int(R * 0.21); box = [c - R, c - R, c + R, c + R]; glow = (255, 178, 122, 255); ink = (242, 244, 230, 255)
+    d.ellipse(box, outline=(44, 99, 82, 255), width=w); d.arc(box, -90, 180, fill=glow, width=w)
+    for x, y in ((c, c - R + w / 2), (c - R + w / 2, c)): d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=glow)
+    k = R * 0.24
+    d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=ink)
+    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=ink)
 for sz in (180, 192, 512): icon(sz).save(os.path.join(out, 'icon-%d.png' % sz))
 icon(512, True).save(os.path.join(out, 'icon-512-maskable.png'))
 
