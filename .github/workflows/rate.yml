@@ -8,6 +8,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['source/rate/**', '.github/workflows/rate.yml']
 
 permissions:
@@ -22,21 +23,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      GH_TOKEN: ${{ github.token }}
       API: repos/${{ github.repository }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - run: node source/rate/test.mjs
-      - name: Read the latest price
+      - name: Get the price saved last time
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh api "$API/contents/rate.json?ref=rate" > old.api 2>/dev/null || echo '{}' > old.api
           jq -r '.content // ""' old.api | base64 -d > old.json
+      - name: Read the latest price # this step has no GitHub access at all
+        run: |
           node source/rate/fetch_rate.mjs old.json > rate.json
           cat rate.json
       - name: Save it if it changed
         if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if cmp -s old.json rate.json; then echo "No change."; exit 0; fi
           gh api "$API/git/ref/heads/rate" >/dev/null 2>&1 || gh api "$API/git/refs" -f ref=refs/heads/rate -f sha="$GITHUB_SHA" >/dev/null

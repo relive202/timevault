@@ -1,7 +1,7 @@
 TimeVault build fingerprints
 
 Safety core: sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=
-App screens: sha256-2KZ7ttH7jihPtSWQJZtobunPvI96M4z4r+IPNk62mJ8=
+App screens: sha256-dFJAZ0+5F/pMbbgqghCq7wsqrQrQd//GYgqADGgwszw=
 Artwork: sha256-nQT/J/mqGUMH23u4JtBEey7LK3QYaaliVTPgNB+oQYA=
 Test page core: sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ= (must equal Safety core)
 

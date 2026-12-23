@@ -537,8 +537,8 @@
     const tall = Math.max(205, (window.innerHeight - FOOT - 34 - (past.length ? 62 : 0)) / Math.max(1, active.length));
     strips = (active.length ? active : [null]).map((l, i, all) => ({ pct: l ? sunPct(l) : 8, open: !!l && lockState(l).ready, h: Math.round(tall + (i ? 0 : 34) + (i === all.length - 1 ? FOOT : 0)) }));
     $('total').textContent = active.length > 1 ? money(LOCKS.reduce((t, l) => t + fmt(l.balance), 0)) + ' in total' : '';
-    $('tab-locks').querySelector('.top').style.color = TVScene.skyInk(TVScene.rest(strips[0].pct));
-    $('locks').innerHTML = strips.map((st, i) => { const l = active[i], ink = TVScene.skyInk(TVScene.rest(st.pct));
+    $('tab-locks').querySelector('.top').style.color = inkFor(strips[0].pct);
+    $('locks').innerHTML = strips.map((st, i) => { const l = active[i], ink = inkFor(st.pct);
       return '<li style="height:' + st.h + 'px;color:' + ink + '">' + (l ? '<button class="strip" data-open="' + l.addr + '"><span class="n">' + esc(lockName(l)) + '</span><span class="m">' + cash(fmt(l.balance)) + '</span><span class="s">' + lockLine(l) + '</span></button>' : '<p class="strip"><span class="n">No active locks</span></p>') + '</li>'; }).join('');
     $('pastBox').hidden = !past.length; $('pastSum').textContent = 'Past locks (' + past.length + ')';
     $('past').innerHTML = past.map((l) => '<li><button data-open="' + l.addr + '"><span>' + esc(lockName(l)) + '</span><span>' + lockLine(l) + '</span></button></li>').join('');
@@ -548,7 +548,10 @@
   // ---- the picture behind the words. TVScene (scene.js) only draws; it gets sizes and a percentage, nothing else.
   let sizeNow = [0, 0];
   function typing() { const f = document.activeElement; return !!f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && window.innerWidth === sizeNow[0] && window.innerHeight < sizeNow[1]; } // the phone's keyboard is open
-  function scene() {
+  // A picture that fails to draw must never get in the way of the money: the words and buttons work without it.
+  function scene() { try { paintScene(); } catch (e) { console.warn('The picture could not be drawn.', e); } }
+  const inkFor = (pct) => { try { return TVScene.skyInk(TVScene.rest(pct)); } catch { return '#fff'; } };
+  function paintScene() {
     if (typing()) return;
     sizeNow = [window.innerWidth, window.innerHeight];
     const W = document.documentElement.clientWidth;

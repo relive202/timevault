@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AwX2U1vBOSc5yMtZwvJxPazfvNRZDa0f4bBdssNbe5Y=' 'sha256-7copl3kJJrvECPep5GgVPmHKWyUZJIWyK6u+sP/GekM=' 'sha256-nQT/J/mqGUMH23u4JtBEey7LK3QYaaliVTPgNB+oQYA=' 'sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=' 'sha256-2KZ7ttH7jihPtSWQJZtobunPvI96M4z4r+IPNk62mJ8=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net/npm/@fontsource-variable/reem-kufi@5.3.1/files/reem-kufi-latin-wght-normal.woff2 https://cdn.jsdelivr.net/npm/@fontsource-variable/hanken-grotesk@5.3.1/files/hanken-grotesk-latin-wght-normal.woff2; img-src 'self' data: blob:; connect-src https://arb1.arbitrum.io https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://arbitrum.meowrpc.com wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com https://*.reown.com https://*.web3modal.org https://*.web3modal.com https://raw.githubusercontent.com/relive202/timevault/rate/rate.json; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AwX2U1vBOSc5yMtZwvJxPazfvNRZDa0f4bBdssNbe5Y=' 'sha256-7copl3kJJrvECPep5GgVPmHKWyUZJIWyK6u+sP/GekM=' 'sha256-nQT/J/mqGUMH23u4JtBEey7LK3QYaaliVTPgNB+oQYA=' 'sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=' 'sha256-dFJAZ0+5F/pMbbgqghCq7wsqrQrQd//GYgqADGgwszw=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net/npm/@fontsource-variable/reem-kufi@5.3.1/files/reem-kufi-latin-wght-normal.woff2 https://cdn.jsdelivr.net/npm/@fontsource-variable/hanken-grotesk@5.3.1/files/hanken-grotesk-latin-wght-normal.woff2; img-src 'self' data: blob:; connect-src https://arb1.arbitrum.io https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://arbitrum.meowrpc.com wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com https://*.reown.com https://*.web3modal.org https://*.web3modal.com https://raw.githubusercontent.com/relive202/timevault/rate/rate.json; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0E3F60">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1689,8 +1689,8 @@ const TV = (() => {
     const tall = Math.max(205, (window.innerHeight - FOOT - 34 - (past.length ? 62 : 0)) / Math.max(1, active.length));
     strips = (active.length ? active : [null]).map((l, i, all) => ({ pct: l ? sunPct(l) : 8, open: !!l && lockState(l).ready, h: Math.round(tall + (i ? 0 : 34) + (i === all.length - 1 ? FOOT : 0)) }));
     $('total').textContent = active.length > 1 ? money(LOCKS.reduce((t, l) => t + fmt(l.balance), 0)) + ' in total' : '';
-    $('tab-locks').querySelector('.top').style.color = TVScene.skyInk(TVScene.rest(strips[0].pct));
-    $('locks').innerHTML = strips.map((st, i) => { const l = active[i], ink = TVScene.skyInk(TVScene.rest(st.pct));
+    $('tab-locks').querySelector('.top').style.color = inkFor(strips[0].pct);
+    $('locks').innerHTML = strips.map((st, i) => { const l = active[i], ink = inkFor(st.pct);
       return '<li style="height:' + st.h + 'px;color:' + ink + '">' + (l ? '<button class="strip" data-open="' + l.addr + '"><span class="n">' + esc(lockName(l)) + '</span><span class="m">' + cash(fmt(l.balance)) + '</span><span class="s">' + lockLine(l) + '</span></button>' : '<p class="strip"><span class="n">No active locks</span></p>') + '</li>'; }).join('');
     $('pastBox').hidden = !past.length; $('pastSum').textContent = 'Past locks (' + past.length + ')';
     $('past').innerHTML = past.map((l) => '<li><button data-open="' + l.addr + '"><span>' + esc(lockName(l)) + '</span><span>' + lockLine(l) + '</span></button></li>').join('');
@@ -1700,7 +1700,10 @@ const TV = (() => {
   // ---- the picture behind the words. TVScene (scene.js) only draws; it gets sizes and a percentage, nothing else.
   let sizeNow = [0, 0];
   function typing() { const f = document.activeElement; return !!f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && window.innerWidth === sizeNow[0] && window.innerHeight < sizeNow[1]; } // the phone's keyboard is open
-  function scene() {
+  // A picture that fails to draw must never get in the way of the money: the words and buttons work without it.
+  function scene() { try { paintScene(); } catch (e) { console.warn('The picture could not be drawn.', e); } }
+  const inkFor = (pct) => { try { return TVScene.skyInk(TVScene.rest(pct)); } catch { return '#fff'; } };
+  function paintScene() {
     if (typing()) return;
     sizeNow = [window.innerWidth, window.innerHeight];
     const W = document.documentElement.clientWidth;

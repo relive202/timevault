@@ -168,6 +168,18 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
         if (line) await until(page, '#focus .rate', line); else assert.equal(await page.locator('.worth, .rate').count(), 0);
       }
     });
+    await step('a picture that cannot be drawn never hides Withdraw', async () => {
+      await mint(USDC, lock, 4990); price = null;
+      const breaks = [() => { HTMLCanvasElement.prototype.getContext = () => null; }, () => { HTMLCanvasElement.prototype.getContext = () => { throw new Error('no canvas'); }; },
+        () => { Object.defineProperty(window, 'TVScene', { value: undefined, writable: false }); }, () => { const boom = () => { throw new Error('scene failed'); }; Object.defineProperty(window, 'TVScene', { value: { place: boom, list: boom, head: boom, skyInk: boom, rest: boom }, writable: false }); }];
+      const before = errors.length;
+      for (const b of breaks) {
+        await page.context().close(); page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Old' }, { addr: lock2, name: 'Rent' }]) });
+        await page.addInitScript(b); await page.reload();
+        await until(page, '[data-act=out]', 'Withdraw $5,000'); await page.click('#lockTitle button'); await page.click('[data-open="' + lock + '"]'); await page.click('[data-act=out]:enabled'); await until(page, '#cfTitle', 'Withdraw'); await page.click('#cfNo');
+      }
+      errors.splice(before); // the broken picture script itself may complain, which is the point
+    });
     assert.deepEqual(errors.filter((e) => !/ERR_FAILED/.test(e)), [], 'page errors');
     console.log('All app screen checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; const p = browser.contexts().flatMap((c) => c.pages()).pop(); if (p) { console.error('toast:', await p.locator('#toast').textContent()); console.error((await p.locator('body').innerText()).slice(0, 1500)); if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'fail.png') }); } console.error(errors); }
