@@ -403,7 +403,7 @@
     if (first || calm() || !document.startViewTransition || document.hidden) return draw();
     const pair = !deep(t) && !deep(from); if (pair) nameParts(from);
     document.documentElement.dataset.vt = deep(t) && !(from === 'check') ? 'down' : deep(from) ? 'up' : 'far';
-    const v = document.startViewTransition(draw);
+    let v; try { v = document.startViewTransition(draw); } catch { return draw(); }
     arrived = v.updateCallbackDone.catch(() => {}); v.ready.catch(() => {});
     v.finished.catch(() => {}).finally(() => { nameParts(''); });
   }
@@ -454,18 +454,18 @@
       el.hidden = false; $('toast').hidden = true; holdBack();
       const b = el.querySelector('.body'); b.style.transform = ''; b.scrollTop = 0;
       el.style.setProperty('--drag', '0px');
-      if (!calm() && b.animate) {
+      if (!calm() && b.animate) try { // some phones refuse parts of this. An animation must never stop a request.
         const how = { duration: before ? 180 : 340, easing: 'cubic-bezier(.16,1,.3,1)' };
         b.animate(before ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(220px)' }, { opacity: 1, offset: 0.5 }, { opacity: 1, transform: 'none' }], how);
         if (!before) el.animate([{ opacity: 0, transform: 'translateY(220px)' }, {}], { ...how, pseudoElement: '::before' });
-      }
+      } catch {}
     } else {
       el.hidden = true; const b = el.querySelector('.body');
-      if (!calm() && b.animate) {
+      if (!calm() && b.animate) try {
         const low = { opacity: 0, transform: 'translateY(' + ((parseFloat(el.style.getPropertyValue('--drag')) || 0) + 160) + 'px)' }, how = { duration: 220, easing: 'cubic-bezier(.4,0,1,.8)' };
         el.classList.add('leaving'); el.animate([{}, low], { ...how, pseudoElement: '::before' }); const a = b.animate([{}, low], how);
         a.onfinish = a.oncancel = () => { el.classList.remove('leaving'); if (el.hidden) { b.style.transform = ''; el.style.setProperty('--drag', '0px'); } };
-      }
+      } catch { el.classList.remove('leaving'); }
       freeBack();
     }
     const any = !!topSheet();
@@ -943,7 +943,7 @@
     return Math.floor(new Date(y, mo - 1, d, n.getHours(), n.getMinutes() + 5, 0).getTime() / 1000);
   }
   function startNew(from) { // a fresh form each time, except when you come back from the check step
-    if (from === 'check') return updateSummary();
+    if (from === 'check') { $('lkAgree').checked = false; return updateSummary(); } // agree again to what you changed
     $('lkName').value = $('lkGoal').value = ''; $('lkAgree').checked = false; $('typeGoal').checked = true; $('lkDate').value = inMonths(24);
     const more = WALLET.USDT !== undefined && WALLET.USDT > (WALLET.USDC || 0n); $(more ? 'coinUSDT' : 'coinUSDC').checked = true;
     updateSummary();

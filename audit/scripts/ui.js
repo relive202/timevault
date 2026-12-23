@@ -31,8 +31,8 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
   let walletMode = 'ok', asked = 0, price = { base: 'USD', quote: 'LYD', rate: 11.05, at: Math.floor(Date.now() / 1000) - 60, post: 1 };
   const browser = await chromium.launch();
   const errors = [];
-  async function open(storage = {}, connected = true) {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  async function open(storage = {}, connected = true, reducedMotion = 'reduce') {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, hasTouch: true, isMobile: true, reducedMotion });
     const page = await ctx.newPage(); page.setDefaultTimeout(12000);
     page.on('pageerror', (e) => errors.push(e.stack || e.message));
     page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
@@ -92,7 +92,7 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await page.click('#act [data-tab=new]'); assert.equal(await page.isDisabled('#lkNext'), true);
       await page.fill('#lkGoal', '25,50'); await until(page, '#lkProblems', 'Type the goal like 1000');
       await page.click('[data-goal="5000"]'); await page.fill('#lkName', 'New <b>car</b>'); await shot(page, '2-new', true);
-      await page.click('#lkNext'); await until(page, '#lkPromise', '5,000 USDC'); assert.equal(await page.isDisabled('#lkGo'), true); await page.check('#lkAgree'); await shot(page, '2-check', true);
+      await page.click('#lkNext'); await until(page, '#lkPromise', '5,000 USDC'); await page.check('#lkAgree'); await page.click('#tab-check [data-back]'); await page.click('#lkNext'); await page.waitForSelector('#tab-check:visible'); assert.equal(await page.isDisabled('#lkGo'), true); await page.check('#lkAgree'); await shot(page, '2-check', true);
       await page.click('#lkGo'); await until(page, '#cfText', '5,000 USDC'); await shot(page, '3-confirm');
       await page.click('#cfGo'); await until(page, '#depTitle', 'Add your first money'); assert.equal(await page.isDisabled('#depGo'), true);
       for (const k of '32001') await page.click('[data-key="' + k + '"]'); assert.equal(await page.inputValue('#depAmount'), '32,001'); await until(page, '#depBal', 'more than'); assert.equal(await page.isDisabled('#depGo'), true);
@@ -214,6 +214,19 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
         await until(page, '[data-act=out]', 'Withdraw $5,000'); await page.click('#lockTitle button'); await page.click('[data-open="' + lock + '"]'); await page.click('[data-act=out]:enabled'); await until(page, '#cfTitle', 'Withdraw'); await page.click('#cfNo');
       }
       errors.splice(before); // the broken picture script itself may complain, which is the point
+    });
+    await step('with animations on, or refused by the phone, a withdrawal still goes through', async () => {
+      const refuse = [null, () => { const real = Element.prototype.animate; Element.prototype.animate = function (f, o) { if (f.some((k) => !Object.keys(k).length)) throw new Error('Partial keyframes are not supported'); return real.call(this, f, o); }; },
+        () => { Element.prototype.animate = () => { throw new Error('no animations'); }; Document.prototype.startViewTransition = () => { throw new Error('no transitions'); }; }];
+      for (const r of refuse) {
+        await page.context().close(); page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Old' }]) }, true, 'no-preference');
+        if (r) { await page.addInitScript(r); await page.reload(); }
+        const inside = await balance(USDC, lock); if (inside < 5000) await mint(USDC, lock, 5000 - inside);
+        await until(page, '[data-act=out]', 'Withdraw $5,000'); const before = await balance(USDC, me);
+        await page.click('[data-act=out]:enabled'); await page.click('#cfNo'); await page.click('[data-act=out]:enabled'); await page.click('#cfGo');
+        await until(page, '#act', 'Back in your wallet'); assert.equal(await balance(USDC, me) - before, 5000); assert.equal(await balance(USDC, lock), 0);
+        await page.click('#gearBtn'); await page.waitForSelector('#tab-settings:visible'); await page.click('#tab-settings [data-back]'); await page.waitForSelector('#homeMain:visible');
+      }
     });
     assert.deepEqual(errors.filter((e) => !/ERR_FAILED/.test(e)), [], 'page errors');
     console.log('All app screen checks passed');

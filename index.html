@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AwX2U1vBOSc5yMtZwvJxPazfvNRZDa0f4bBdssNbe5Y=' 'sha256-7copl3kJJrvECPep5GgVPmHKWyUZJIWyK6u+sP/GekM=' 'sha256-ct7dUmC81TzsNzJJYjrQx2xSQusFUtzswy4Dx6wFJr4=' 'sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=' 'sha256-zM8jks2ZnTJdTNISkLUzb+zWVsEGOnYXuinLoaE42hM=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net/npm/@fontsource-variable/reem-kufi@5.3.1/files/reem-kufi-latin-wght-normal.woff2 https://cdn.jsdelivr.net/npm/@fontsource-variable/hanken-grotesk@5.3.1/files/hanken-grotesk-latin-wght-normal.woff2; img-src 'self' data: blob:; connect-src https://arb1.arbitrum.io https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://arbitrum.meowrpc.com wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com https://*.reown.com https://*.web3modal.org https://*.web3modal.com https://raw.githubusercontent.com/relive202/timevault/rate/rate.json; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AwX2U1vBOSc5yMtZwvJxPazfvNRZDa0f4bBdssNbe5Y=' 'sha256-7copl3kJJrvECPep5GgVPmHKWyUZJIWyK6u+sP/GekM=' 'sha256-ct7dUmC81TzsNzJJYjrQx2xSQusFUtzswy4Dx6wFJr4=' 'sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=' 'sha256-fHIS7rVSbTHXTjFG9VnHgbFa1sZyzMIscHA58J0LNfQ=' https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js; style-src 'unsafe-inline'; font-src https://cdn.jsdelivr.net/npm/@fontsource-variable/reem-kufi@5.3.1/files/reem-kufi-latin-wght-normal.woff2 https://cdn.jsdelivr.net/npm/@fontsource-variable/hanken-grotesk@5.3.1/files/hanken-grotesk-latin-wght-normal.woff2; img-src 'self' data: blob:; connect-src https://arb1.arbitrum.io https://arbitrum-one-rpc.publicnode.com https://arbitrum.drpc.org https://arbitrum.meowrpc.com wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com https://*.reown.com https://*.web3modal.org https://*.web3modal.com https://raw.githubusercontent.com/relive202/timevault/rate/rate.json; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0E3F60">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -81,7 +81,7 @@ body.sheeted main { opacity: 0; transition: opacity .13s; }
 .late { animation: late .5s var(--in) 2.5s both; } @keyframes late { from { opacity: 0; transform: translateY(12px); } }
 .swap { animation: swap .3s var(--in) both; } @keyframes swap { from { opacity: 0; } }
 
-#path, #mark { transition: opacity .15s, color .3s; } .noring :is(#path, #mark) { opacity: 0; }
+#path, #mark { transition: opacity .15s, color .3s; } .noring #path, .noring #mark { opacity: 0; }
 
 /* buttons */
 .go { display: block; width: 100%; min-height: 60px; padding: 8px 12px; border-radius: 16px; background: var(--sun); color: var(--ink); text-align: center; font: 600 21px/1.2 var(--kufi); word-spacing: .12em; transition: transform .2s var(--in), background-color .16s, color .1s, opacity .16s; }
@@ -113,7 +113,7 @@ body.sheeted main { opacity: 0; transition: opacity .13s; }
 #past button { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; border-top: 1px solid var(--hair); font-weight: 600; }
 
 /* forms: you went down into the sand */
-body:is([data-page="new"], [data-page="check"], [data-page="settings"]) #stage::after { content: ""; position: absolute; inset: 100px 0 0; background: linear-gradient(transparent, var(--shade) 80px); }
+[data-page="new"] #stage::after, [data-page="check"] #stage::after, [data-page="settings"] #stage::after { content: ""; position: absolute; top: 100px; right: 0; bottom: 0; left: 0; background: linear-gradient(transparent, var(--shade) 80px); }
 .night { position: relative; height: 188px; padding: max(8px, env(safe-area-inset-top)) var(--pad) 0; }
 .night h1 { font: 600 44px/1 var(--kufi); letter-spacing: -.015em; word-spacing: .17em; margin-top: 4px; }
 .ground { position: relative; padding: 0 var(--pad) max(28px, env(safe-area-inset-bottom)); max-width: calc(520px + 2 * var(--pad)); display: grid; gap: 34px; }
@@ -123,7 +123,7 @@ body:is([data-page="new"], [data-page="check"], [data-page="settings"]) #stage::
 .q { font: 600 21px/1.2 var(--kufi); word-spacing: .17em; display: block; padding: 0; }
 .seg { display: flex; background: var(--lift); border-radius: 14px; padding: 4px; }
 .seg button, .seg label { flex: 1; min-height: 44px; display: grid; place-items: center; text-align: center; font-weight: 600; font-size: 15px; border-radius: 11px; position: relative; cursor: pointer; transition: background-color .18s, color .18s; }
-.seg input, .pick input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg input, .pick input { position: absolute; opacity: 0; top: 0; right: 0; bottom: 0; left: 0; cursor: pointer; }
 .seg [aria-selected="true"], .seg label:has(input:checked) { background: var(--sun); color: var(--ink); }
 .seg label:has(input:focus-visible) { outline: 3px solid currentColor; outline-offset: 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -139,7 +139,7 @@ body:is([data-page="new"], [data-page="check"], [data-page="settings"]) #stage::
 .fld::placeholder { color: inherit; opacity: .62; font-weight: 500; }
 textarea.fld { font: 15px/1.5 var(--mono); resize: vertical; }
 .date { position: relative; border-bottom: 2px solid var(--hair); min-height: 50px; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 600; }
-.date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
+.date input { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .date input::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
 .date:focus-within { border-color: var(--sun); } .date u { font-size: 15px; text-underline-offset: 4px; }
 #lkPromise { font: 500 27px/1.22 var(--kufi); word-spacing: .17em; } #lkPromise b { font-weight: 600; color: #FFD592; }
 .plain { display: grid; gap: 12px; }
@@ -165,7 +165,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 pre { font: 12px/1.6 var(--mono); overflow-x: auto; } pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; } pre:empty { display: none; }
 
 /* a sheet: the dune rises and its sand carries the controls. No box, no veil. */
-.sheet { position: fixed; inset: 0 0 var(--kb, 0px); z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.sheet { position: fixed; top: 0; right: 0; bottom: var(--kb, 0px); left: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 .sheet > .body { pointer-events: auto; position: relative; padding: 34px var(--pad) max(12px, env(safe-area-inset-bottom)); max-height: calc(100% - 20px); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sheet::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tall, 60vh) - 6px); pointer-events: none; background: linear-gradient(transparent, var(--shade) 90px); opacity: .86; transform: translateY(var(--drag, 0px)); }
 .sheet.settling::before, .sheet.settling > .body { transition: transform .26s var(--in); }
@@ -1832,7 +1832,7 @@ const TV = (() => {
     if (first || calm() || !document.startViewTransition || document.hidden) return draw();
     const pair = !deep(t) && !deep(from); if (pair) nameParts(from);
     document.documentElement.dataset.vt = deep(t) && !(from === 'check') ? 'down' : deep(from) ? 'up' : 'far';
-    const v = document.startViewTransition(draw);
+    let v; try { v = document.startViewTransition(draw); } catch { return draw(); }
     arrived = v.updateCallbackDone.catch(() => {}); v.ready.catch(() => {});
     v.finished.catch(() => {}).finally(() => { nameParts(''); });
   }
@@ -1883,18 +1883,18 @@ const TV = (() => {
       el.hidden = false; $('toast').hidden = true; holdBack();
       const b = el.querySelector('.body'); b.style.transform = ''; b.scrollTop = 0;
       el.style.setProperty('--drag', '0px');
-      if (!calm() && b.animate) {
+      if (!calm() && b.animate) try { // some phones refuse parts of this. An animation must never stop a request.
         const how = { duration: before ? 180 : 340, easing: 'cubic-bezier(.16,1,.3,1)' };
         b.animate(before ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(220px)' }, { opacity: 1, offset: 0.5 }, { opacity: 1, transform: 'none' }], how);
         if (!before) el.animate([{ opacity: 0, transform: 'translateY(220px)' }, {}], { ...how, pseudoElement: '::before' });
-      }
+      } catch {}
     } else {
       el.hidden = true; const b = el.querySelector('.body');
-      if (!calm() && b.animate) {
+      if (!calm() && b.animate) try {
         const low = { opacity: 0, transform: 'translateY(' + ((parseFloat(el.style.getPropertyValue('--drag')) || 0) + 160) + 'px)' }, how = { duration: 220, easing: 'cubic-bezier(.4,0,1,.8)' };
         el.classList.add('leaving'); el.animate([{}, low], { ...how, pseudoElement: '::before' }); const a = b.animate([{}, low], how);
         a.onfinish = a.oncancel = () => { el.classList.remove('leaving'); if (el.hidden) { b.style.transform = ''; el.style.setProperty('--drag', '0px'); } };
-      }
+      } catch { el.classList.remove('leaving'); }
       freeBack();
     }
     const any = !!topSheet();
@@ -2372,7 +2372,7 @@ const TV = (() => {
     return Math.floor(new Date(y, mo - 1, d, n.getHours(), n.getMinutes() + 5, 0).getTime() / 1000);
   }
   function startNew(from) { // a fresh form each time, except when you come back from the check step
-    if (from === 'check') return updateSummary();
+    if (from === 'check') { $('lkAgree').checked = false; return updateSummary(); } // agree again to what you changed
     $('lkName').value = $('lkGoal').value = ''; $('lkAgree').checked = false; $('typeGoal').checked = true; $('lkDate').value = inMonths(24);
     const more = WALLET.USDT !== undefined && WALLET.USDT > (WALLET.USDC || 0n); $(more ? 'coinUSDT' : 'coinUSDC').checked = true;
     updateSummary();
