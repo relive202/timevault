@@ -1,0 +1,45 @@
+# Keeps the dollar to dinar price fresh. Telegram does not let web pages read it directly, so this reads the public channel
+# t.me/dollar_ly and saves the latest price as rate.json on the separate "rate" branch, where the app picks it up.
+# It has no access to the app, the locks or any money: the price is only shown on screen.
+name: Dinar price
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['source/rate/**', '.github/workflows/rate.yml']
+
+permissions:
+  contents: write # only used to save rate.json on the "rate" branch
+
+concurrency:
+  group: rate
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: node source/rate/test.mjs
+      - name: Read the latest price
+        run: |
+          gh api "$API/contents/rate.json?ref=rate" > old.api 2>/dev/null || echo '{}' > old.api
+          jq -r '.content // ""' old.api | base64 -d > old.json
+          node source/rate/fetch_rate.mjs old.json > rate.json
+          cat rate.json
+      - name: Save it if it changed
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if cmp -s old.json rate.json; then echo "No change."; exit 0; fi
+          gh api "$API/git/ref/heads/rate" >/dev/null 2>&1 || gh api "$API/git/refs" -f ref=refs/heads/rate -f sha="$GITHUB_SHA" >/dev/null
+          SHA=$(jq -r '.sha // empty' old.api)
+          gh api -X PUT "$API/contents/rate.json" -f branch=rate -f message="USD/LYD $(jq -r .rate rate.json)" -f content="$(base64 -w0 rate.json)" ${SHA:+-f sha="$SHA"} >/dev/null
+          echo "Saved."

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { parse, choose } from './fetch_rate.mjs';
+const post = (id, text, t) => `<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="dollar_ly/${id}" data-view="x"><div class="tgme_widget_message_text js-message_text" dir="auto">${text}</div><span class="tgme_reaction"><i class="emoji"><b>❤</b></i>33</span><a href="#"><time datetime="${t}" class="time">16:13</time></a></div></div>`;
+const usd = (r) => `<b>إغلاق</b> يوم الثلاثاء - 2026/12/22 || 6:10 <i class="emoji"><b>🕰️</b></i><br/><br/>دولار <i class="emoji" style="background-image:url('//telegram.org/img/emoji/40/F09F92B5.png')"><b>💵</b></i>= ${r} دينار <i class="emoji"><b>🔻</b></i><br/>يورو <b>💶</b>= 12.34 دينار<br/>صُكـوك <b>💸</b>= 11.20 دينار`;
+const T = '2026-12-22T16:13:05+00:00';
+const page = [post(1655, usd('11.54'), '2026-12-21T09:58:00+00:00'), post(1656, usd('11.59'), '2026-12-21T11:48:00+00:00'), post(1657, usd('11.05'), T), post(1658, 'إضغط على مكان السعر يطلع مباشر 🚨', T)].join('');
+assert.deepEqual(choose(parse(page)), { rate: 11.05, at: Date.parse(T) / 1000, post: 1657 });
+assert.equal(choose(parse(page + post(1659, usd('1105'), T))).post, 1657, 'a missing dot is ignored');
+assert.equal(choose(parse(page + post(1659, usd('110.5'), T))).post, 1657, 'a misplaced dot is ignored');
+assert.equal(choose(parse(page + post(1659, usd('١١٫١٠'), T))).rate, 11.1, 'Arabic digits');
+assert.equal(choose(parse(page.replaceAll('dollar_ly/', 'other/'))), null, 'only this channel');
+assert.equal(choose(parse('<html></html>')), null);
+console.log('rate reader: all checks passed');
