@@ -70,7 +70,9 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
     return page;
   }
   const text = (p, sel) => p.locator(sel).innerText();
-  const until = (p, sel, s) => p.waitForFunction(([a, b]) => document.querySelector(a)?.innerText.includes(b), [sel, s]);
+  // Polls from here instead of page.waitForFunction, which needs eval in older Playwright versions. The page's CSP rightly forbids that.
+  const poll = async (p, what, fn, arg) => { for (const end = Date.now() + 12000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await p.evaluate(fn, arg).catch(() => false)) return; throw new Error('Timed out waiting for ' + what); };
+  const until = (p, sel, s) => poll(p, sel + ' to say "' + s + '"', ([a, b]) => !!document.querySelector(a)?.innerText.includes(b), [sel, s]);
   const shot = async (p, name, full) => { if (process.env.SHOTS) { await p.evaluate(() => { document.getElementById('toast').hidden = true; }); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: !!full }); } };
   const step = async (name, fn) => { try { await fn(); console.log('PASS ' + name); } catch (e) { console.log('FAILED ' + name); throw e; } };
 
@@ -98,7 +100,7 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await until(page, '#toast', 'Nothing was sent'); walletMode = 'ok'; assert.equal(await balance(USDC, lock), 3200);
     });
     await step('exchange deposit: address stays hidden until checked, arrival is noticed', async () => {
-      await page.click('[data-act=add]'); await page.click('#depTabEx'); await page.waitForFunction(() => !document.getElementById('exAgree').disabled);
+      await page.click('[data-act=add]'); await page.click('#depTabEx'); await poll(page, 'the exchange check', () => !document.getElementById('exAgree').disabled);
       assert.ok(!(await text(page, '#exAddr')).includes(lock)); assert.equal(await page.isDisabled('#exCopy'), true);
       await page.check('#exAgree'); assert.equal(await text(page, '#exAddr'), lock); await shot(page, '6-exchange');
       await pay(exchange, USDC, lock, 100); await until(page, '#exWatch', 'Arrived: 100 USDC'); await page.click('#exClose'); await until(page, '#focus .seal-amt', '$3,300');
