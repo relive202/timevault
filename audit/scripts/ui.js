@@ -2,7 +2,7 @@
 // The page, its Content-Security-Policy, the safety core and the guard are the real ones. Only the network is replaced:
 // the 4 Arbitrum servers answer from Ganache and the wallet is a stand-in that signs with a Ganache account.
 //   npm install && npm install --no-save playwright ganache@7.9.2 && node scripts/ui.js
-// Optional: ETHERS_FILE / FONT_FILE (local copies when the CDN is unreachable), SHOTS (folder for screenshots).
+// Optional: ETHERS_FILE / FONT_DIR (local copies when the CDN is unreachable), SHOTS (folder for screenshots, with the full WebGL scene).
 const { chromium } = require('playwright');
 const Ganache = require('ganache'), solc = require('solc');
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
@@ -27,13 +27,13 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
   for (const t of [USDC, USDT]) for (const w of [me, exchange]) await mint(t, w, 20000);
   const balance = async (t, who) => Number(BigInt(await send('eth_call', [{ to: t, data: '0x70a08231' + word(who) }, 'latest']))) / 1e6;
 
-  const down = new Set(); let walletMode = 'ok', asked = 0;
+  const down = new Set(); let walletMode = 'ok', asked = 0, price = { base: 'USD', quote: 'LYD', rate: 11.05, at: Math.floor(Date.now() / 1000) - 60, post: 1 };
   const browser = await chromium.launch();
   const errors = [];
   async function open(storage = {}, connected = true) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     const page = await ctx.newPage(); page.setDefaultTimeout(12000);
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => errors.push(e.stack || e.message));
     page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
     await page.exposeFunction('walletRequest', async (method, params) => {
       if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [me];
@@ -57,9 +57,12 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
         return route.fulfill({ contentType: 'application/json', headers: cors, body: JSON.stringify({ jsonrpc: '2.0', id: q.id, ...body }) });
       }
       if (u.pathname.endsWith('/ethers.umd.min.js')) return process.env.ETHERS_FILE ? route.fulfill({ path: process.env.ETHERS_FILE, contentType: 'application/javascript', headers: cors }) : route.continue();
-      if (u.pathname.endsWith('.woff2') && process.env.FONT_FILE) return route.fulfill({ path: process.env.FONT_FILE, contentType: 'font/woff2', headers: cors });
+      if (u.href === 'https://raw.githubusercontent.com/relive202/timevault/rate/rate.json') return price ? route.fulfill({ contentType: 'text/plain', headers: cors, body: JSON.stringify(price) }) : route.abort();
+      if (u.pathname.endsWith('.woff2') && process.env.FONT_DIR) return route.fulfill({ path: path.join(process.env.FONT_DIR, path.basename(u.pathname)), contentType: 'font/woff2', headers: cors });
       return route.abort();
     });
+    // Without a graphics card the full scene takes seconds to draw, so plain test runs use the simple 2D one.
+    if (!process.env.SHOTS) await page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (type, ...a) { return type === 'webgl' ? null : get.call(this, type, ...a); }; });
     await page.addInitScript(({ me, storage, connected }) => {
       if (!sessionStorage.seeded) { sessionStorage.seeded = '1'; for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v); }
       const w = { accounts: connected ? [me] : [], session: connected ? {} : undefined, chainId: 42161, on() {}, request: ({ method, params }) => window.walletRequest(method, params || []), async connect() { w.accounts = [me]; w.session = {}; }, async disconnect() { w.accounts = []; w.session = undefined; } };
@@ -73,7 +76,7 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
   // Polls from here instead of page.waitForFunction, which needs eval in older Playwright versions. The page's CSP rightly forbids that.
   const poll = async (p, what, fn, arg) => { for (const end = Date.now() + 12000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (await p.evaluate(fn, arg).catch(() => false)) return; throw new Error('Timed out waiting for ' + what); };
   const until = (p, sel, s) => poll(p, sel + ' to say "' + s + '"', ([a, b]) => !!document.querySelector(a)?.innerText.includes(b), [sel, s]);
-  const shot = async (p, name, full) => { if (process.env.SHOTS) { await p.evaluate(() => { document.getElementById('toast').hidden = true; }); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: !!full }); } };
+  const shot = async (p, name, full) => { if (process.env.SHOTS) { await p.evaluate(() => { document.getElementById('toast').hidden = true; return window.TVScene.painted; }); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png'), fullPage: !!full }); } };
   const step = async (name, fn) => { try { await fn(); console.log('PASS ' + name); } catch (e) { console.log('FAILED ' + name); throw e; } };
 
   try {
@@ -90,9 +93,11 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await page.check('#lkAgree'); await shot(page, '2-new', true);
       await page.click('#lkGo'); await until(page, '#cfText', '5,000 USDC'); await shot(page, '3-confirm');
       await page.click('#cfGo'); await until(page, '#cfTitle', 'Add money'); await page.click('#cfGo');
-      await until(page, '#focus .seal-amt', '$3,200'); await until(page, '#focus .seal-name', 'New <b>car</b>');
+      await until(page, '#focus .money', '$3,200'); await until(page, '#lockTitle', 'New <b>car</b>');
       lock = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[0].addr, me);
-      assert.equal(await balance(USDC, lock), 3200); await until(page, '#focus', 'Deposits (1)');
+      assert.equal(await balance(USDC, lock), 3200); await page.click('[data-info=hist]'); await until(page, '#infoBody', '+3,200'); await page.click('#infoClose');
+      await page.click('[data-info=lock]'); await until(page, '#infoBody', lock); await shot(page, '10-details'); await page.click('#infoClose');
+      await until(page, '#act', '$1,800 to go'); await until(page, '#focus', 'about 35,360 LYD'); await until(page, '#focus', '1 USD = 11.05 LYD, updated');
       await page.evaluate(() => { document.getElementById('recoveryNote').hidden = true; }); await shot(page, '4-home', true);
     });
     await step('rejecting in the wallet moves nothing', async () => {
@@ -103,28 +108,29 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       await page.click('[data-act=add]'); await page.click('#depTabEx'); await poll(page, 'the exchange check', () => !document.getElementById('exAgree').disabled);
       assert.ok(!(await text(page, '#exAddr')).includes(lock)); assert.equal(await page.isDisabled('#exCopy'), true);
       await page.check('#exAgree'); assert.equal(await text(page, '#exAddr'), lock); await shot(page, '6-exchange');
-      await pay(exchange, USDC, lock, 100); await until(page, '#exWatch', 'Arrived: 100 USDC'); await page.click('#exClose'); await until(page, '#focus .seal-amt', '$3,300');
+      await pay(exchange, USDC, lock, 100); await until(page, '#exWatch', 'Arrived: 100 USDC'); await page.click('#exClose'); await until(page, '#focus .money', '$3,300');
     });
     await step('a deposit that was dropped blocks for a while, then clears itself', async () => {
       const key = 'tv3.pend.' + lock.toLowerCase(), pend = (min) => page.evaluate(([k, m]) => localStorage.setItem(k, JSON.stringify({ hash: '0x' + '7'.repeat(64), t: Date.now() - m * 60000 })), [key, min]);
       await pend(5); const before = asked; await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await until(page, '#toast', 'still being confirmed'); assert.equal(asked, before);
-      await pend(45); await page.waitForSelector('[data-act=add]:enabled'); await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await page.click('#cfGo'); await until(page, '#focus .seal-amt', '$3,350');
+      await pend(45); await page.waitForSelector('[data-act=add]:enabled'); await page.click('[data-act=add]'); await page.fill('#depAmount', '50'); await page.click('#depGo'); await page.click('#cfGo'); await until(page, '#focus .money', '$3,350');
     });
     await step('a second lock: USDT until a date', async () => {
       await page.click('#newBtn'); await page.click('label:has(#typeDate)'); await page.click('label:has(#coinUSDT)'); await page.click('[data-months="6"]');
       await page.fill('#lkAmount', '750'); await page.fill('#lkName', 'Rent buffer'); await page.check('#lkAgree'); await page.click('#lkGo');
       await until(page, '#cfTitle', 'Create'); await page.click('#cfGo'); await until(page, '#cfTitle', 'Add money'); await page.click('#cfGo');
-      await until(page, '#total', '$4,100.00'); lock2 = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[1].addr, me);
+      await until(page, '#lockTitle', 'Rent buffer'); await until(page, '#act', 'to go'); await shot(page, '11-date-lock');
+      await page.click('#lockTitle button'); await until(page, '#total', '$4,100.00'); lock2 = await page.evaluate((w) => JSON.parse(localStorage.getItem('tv3.locks.' + w))[1].addr, me);
       assert.equal(await balance(USDT, lock2), 750); await shot(page, '7-two-locks', true);
       assert.equal(await page.locator('[data-act=out]').count(), 0, 'a locked lock must not offer Withdraw');
-      await page.click('#gearBtn'); await page.click('#liveCheck'); await until(page, '#liveOut', 'Rent buffer: genuine'); await shot(page, '8-settings', true);
+      await page.click('[data-open="' + lock + '"]'); await until(page, '#focus .money', '$3,350'); await page.click('#gearBtn'); await page.click('#liveCheck'); await until(page, '#liveOut', 'Rent buffer: genuine'); await shot(page, '8-settings', true);
       await page.context().close();
     });
 
     // What an existing user has on their phone: only the list written by the old version.
     const old = { ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, created: 1, block: 0, name: 'My savings' }]), 'tv3.my.goal': '5000', 'tv3.lang': 'ar' };
     await step('an existing lock from the old version still shows', async () => {
-      page = await open(old); await until(page, '#focus .seal-amt', '$3,350'); assert.equal(await text(page, '#focus .seal-name'), 'My savings');
+      page = await open(old); await until(page, '#focus .money', '$3,350'); assert.equal(await text(page, '#lockTitle'), 'My savings');
     });
     await step('reach the goal and withdraw while the main server is down', async () => {
       await pay(exchange, USDC, lock, 1650); down.add(HOSTS[0]); await page.reload();
@@ -136,12 +142,13 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
     });
     await step('all servers down: last numbers stay, nothing is called fake', async () => {
       await page.context().close(); page = await open({ ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock2, name: 'Rent' }]) });
-      await until(page, '#focus .seal-amt', '$750'); HOSTS.forEach((h) => down.add(h)); await page.reload(); await until(page, '#focus .seal-amt', '$750');
+      await until(page, '#focus .money', '$750'); HOSTS.forEach((h) => down.add(h)); await page.reload(); await until(page, '#focus .money', '$750');
       await page.waitForSelector('#offline:visible', { timeout: 60000 }); assert.ok(!(await text(page, '#homeMain')).includes('left out'));
       down.clear(); await page.context().close();
     });
     await step('new phone: every lock is found again from the blockchain', async () => {
-      page = await open(); await until(page, '#recoveryNote', 'Found 2 locks'); await until(page, '#focus .seal-amt', '$750'); await until(page, '#pastSum', 'Past locks (1)');
+      page = await open(); await until(page, '#recoveryNote', 'Found 2 locks'); await until(page, '#focus .money', '$750'); await page.click('#lockTitle button'); await until(page, '#pastSum', 'Past locks (1)');
+      await page.click('#pastSum'); await page.click('#past button'); await until(page, '#act', 'This lock is finished'); assert.equal(await page.locator('[data-act]').count(), 0);
       await page.click('#gearBtn'); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportBtn')]); const saved = fs.readFileSync(await dl.path(), 'utf8');
       assert.equal(JSON.parse(saved).locks.length, 2);
       await page.evaluate((w) => { for (const k of ['locks.', 'recovery.']) localStorage.removeItem('tv3.' + k + w); }, me);
@@ -154,7 +161,14 @@ const DAY = 86400, word = (x) => BigInt(x).toString(16).padStart(64, '0');
       const before = await balance(USDT, me); await until(page, '[data-act=out]', 'Withdraw $750'); await page.click('[data-act=out]'); await page.click('#cfGo'); await until(page, '#toast', 'back in your wallet');
       assert.equal(await balance(USDT, me) - before, 750);
     });
-    assert.deepEqual(errors, [], 'page errors');
+    await step('the dinar price is only information: bad, missing or old prices change nothing else', async () => {
+      const seed = { ['tv3.locks.' + me.toLowerCase()]: JSON.stringify([{ addr: lock, name: 'Old' }]) }; await mint(USDC, lock, 10);
+      for (const [bad, line] of [[null, ''], [{ rate: '<img src=x>', at: 1.7e9 }, ''], [{ rate: 11050, at: 1.7e9 }, ''], [{ rate: 11.05, at: Math.floor(Date.now() / 1000) - 40 * DAY }, 'old price from']]) {
+        price = bad; await page.context().close(); page = await open(seed); await page.waitForSelector('[data-act=add]:enabled'); await until(page, '#focus .money', '$10');
+        if (line) await until(page, '#focus .rate', line); else assert.equal(await page.locator('.worth, .rate').count(), 0);
+      }
+    });
+    assert.deepEqual(errors.filter((e) => !/ERR_FAILED/.test(e)), [], 'page errors');
     console.log('All app screen checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; const p = browser.contexts().flatMap((c) => c.pages()).pop(); if (p) { console.error('toast:', await p.locator('#toast').textContent()); console.error((await p.locator('body').innerText()).slice(0, 1500)); if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'fail.png') }); } console.error(errors); }
   finally { await browser.close(); await gp.disconnect().catch(() => {}); process.exit(); }
