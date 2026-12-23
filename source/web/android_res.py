@@ -3,34 +3,30 @@
 import glob, os, sys
 from PIL import Image, ImageDraw
 
-BRASS = (108, 116, 255, 255); DARK = (15, 15, 18, 255); WHITE = (255, 255, 255, 255)
+TILE = (11, 51, 41, 255); DARK = (6, 32, 26, 255); INK = (242, 244, 230, 255); GLOW = (255, 178, 122, 255); DIM = (44, 99, 82, 255)
 
 
-def lock_symbol(d, c, R, S):
-    w = int(S * 0.065)
-    d.ellipse([c - R, c - R, c + R, c + R], outline=WHITE, width=max(1, w))
-    k = S * 0.068
-    d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=WHITE)
-    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=WHITE)
+def seal(d, c, R):  # an apricot ring, three quarters inked, around a keyhole (same mark as the web icon in build.py)
+    w = int(R * 0.21); box = [c - R, c - R, c + R, c + R]
+    d.ellipse(box, outline=DIM, width=w); d.arc(box, -90, 180, fill=GLOW, width=w)
+    for x, y in ((c, c - R + w / 2), (c - R + w / 2, c)): d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=GLOW)
+    k = R * 0.24
+    d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=INK)
+    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=INK)
 
 
 def legacy(size, round_=False):
     s = 4; S = size * s; im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     pad = int(S * 0.04)
-    if round_: d.ellipse([pad, pad, S - pad, S - pad], fill=BRASS)
-    else: d.rounded_rectangle([pad, pad, S - pad, S - pad], radius=int(S * 0.22), fill=BRASS)
-    lock_symbol(d, S / 2, S * 0.27, S)
+    if round_: d.ellipse([pad, pad, S - pad, S - pad], fill=TILE)
+    else: d.rounded_rectangle([pad, pad, S - pad, S - pad], radius=int(S * 0.22), fill=TILE)
+    seal(d, S / 2, S * 0.29)
     return im.resize((size, size), Image.LANCZOS)
 
 
 def foreground(size):  # adaptive icon layer: 108dp canvas, keep the symbol inside the 66dp safe circle
     s = 4; S = size * s; im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    c = S / 2; scale = 0.66 / 1.0
-    R = S * 0.29 * scale
-    w = int(S * 0.065 * scale); d.ellipse([c - R, c - R, c + R, c + R], outline=WHITE, width=max(1, w))
-    k = S * 0.068 * scale
-    d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=WHITE)
-    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=WHITE)
+    seal(d, S / 2, S * 0.2)
     return im.resize((size, size), Image.LANCZOS)
 
 
@@ -51,7 +47,7 @@ def main(res):
         foreground(px * 108 // 48).save(os.path.join(folder, 'ic_launcher_foreground.png')); n += 3
     vals = os.path.join(res, 'values'); os.makedirs(vals, exist_ok=True)
     open(os.path.join(vals, 'ic_launcher_background.xml'), 'w').write(
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#6C74FF</color>\n</resources>\n')
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B3329</color>\n</resources>\n')
     for f in glob.glob(os.path.join(res, 'drawable*', 'splash.png')):
         w, h = Image.open(f).size; splash(w, h).save(f); n += 1
     print('android resources written:', n, 'images')

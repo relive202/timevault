@@ -43,26 +43,26 @@ out = os.path.join(D, 'dist'); os.makedirs(out, exist_ok=True)
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(index)
 open(os.path.join(out, 'tests.html'), 'w', encoding='utf-8').write(tpage)
 json.dump({'name': 'TimeVault', 'short_name': 'TimeVault', 'description': 'Lock your savings until you reach your goal.', 'start_url': './', 'scope': './',
-           'display': 'standalone', 'background_color': '#0F0F12', 'theme_color': '#0F0F12',
+           'display': 'standalone', 'background_color': '#06201A', 'theme_color': '#06201A',
            'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
                      {'src': 'icon-512-maskable.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]},
           open(os.path.join(out, 'manifest.webmanifest'), 'w'), indent=2)
 
 # icons
 from PIL import Image, ImageDraw
-def icon(size, maskable=False):
+def icon(size, maskable=False):  # the seal: an apricot ring, three quarters inked, around a keyhole
     s = 4; S = size * s; im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    pad = 0 if maskable else int(S * 0.06); r = 0 if maskable else int(S * 0.22)
-    g = Image.new('RGBA', (S, S)); gd = ImageDraw.Draw(g)
-    for i in range(2 * S):  # diagonal gradient #8B6CFF -> #3F7BFF
-        k = i / (2 * S); gd.line([(i, 0), (0, i)], fill=(int(139 + (63 - 139) * k), int(108 + (123 - 108) * k), 255, 255), width=2)
-    m = Image.new('L', (S, S), 0); ImageDraw.Draw(m).rounded_rectangle([pad, pad, S - pad, S - pad], radius=r, fill=255)
-    im.paste(g, (0, 0), m)
-    c = S / 2; R = S * (0.25 if maskable else 0.29); w = int(S * 0.065)
-    d.ellipse([c - R, c - R, c + R, c + R], outline=(255, 255, 255, 255), width=w)
-    k = S * 0.068; d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=(255, 255, 255, 255))
-    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=(255, 255, 255, 255))
+    pad = 0 if maskable else int(S * 0.04); r = 0 if maskable else int(S * 0.23)
+    d.rounded_rectangle([pad, pad, S - pad, S - pad], radius=r, fill=(11, 51, 41, 255))
+    seal(d, S / 2, S * (0.25 if maskable else 0.31), S)
     return im.resize((size, size), Image.LANCZOS)
+def seal(d, c, R, S):
+    w = int(R * 0.21); box = [c - R, c - R, c + R, c + R]; glow = (255, 178, 122, 255); ink = (242, 244, 230, 255)
+    d.ellipse(box, outline=(44, 99, 82, 255), width=w); d.arc(box, -90, 180, fill=glow, width=w)
+    for x, y in ((c, c - R + w / 2), (c - R + w / 2, c)): d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=glow)
+    k = R * 0.24
+    d.ellipse([c - k, c - k * 1.6, c + k, c + k * 0.4], fill=ink)
+    d.rounded_rectangle([c - k * 0.45, c - k * 0.4, c + k * 0.45, c + k * 1.9], radius=int(k * 0.4), fill=ink)
 for sz in (180, 192, 512): icon(sz).save(os.path.join(out, 'icon-%d.png' % sz))
 icon(512, True).save(os.path.join(out, 'icon-512-maskable.png'))
 
