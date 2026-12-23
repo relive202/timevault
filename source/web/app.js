@@ -9,6 +9,8 @@
   const DAY = 86400;
   // Built-in WalletConnect Project ID (a public identifier, not a secret). Set at build time from walletconnect_project_id.txt.
   const BUILT_IN_WC_ID = '__WC_PROJECT_ID__'.startsWith('__') ? '' : '__WC_PROJECT_ID__';
+  // The dollar price in Libyan dinar, read from t.me/dollar_ly by .github/workflows/rate.yml. Shown on screen, never used for money.
+  const RATE_URL = 'https://raw.githubusercontent.com/relive202/timevault/rate/rate.json';
   const TESTS_URL = 'https://relive202.github.io/timevault/tests.html';
 
   const $ = (id) => document.getElementById(id);
@@ -146,7 +148,7 @@
   function paintWallet() {
     const p = $('netPill'), who = viewer(), wrong = account && chainId !== CHAIN_ID;
     p.textContent = wrong ? 'Wrong network' : account ? account.slice(0, 6) + '…' + account.slice(-4) : who ? 'View only' : 'Connect';
-    p.className = 'pill' + (wrong ? ' bad' : account ? ' ok' : '');
+    p.className = 'chip' + (wrong ? ' bad' : account ? ' ok' : '');
     p.setAttribute('aria-label', account ? 'Wallet ' + short(account) : 'Connect wallet');
     document.querySelectorAll('[data-connect]').forEach((b) => { b.textContent = account ? 'Disconnect' : 'Connect wallet'; });
     $('welcome').hidden = !!who; $('homeMain').hidden = !who; $('copyMine').hidden = !account;
@@ -253,7 +255,7 @@
   async function wakeConnection() { // phones put the WalletConnect link to sleep in the background
     try { const r = wc && wc.signer && wc.signer.client && wc.signer.client.core && wc.signer.client.core.relayer; if (r && r.connected === false && typeof r.restartTransport === 'function') await r.restartTransport(); } catch {}
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { wakeConnection(); refresh(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { wakeConnection(); refresh(); loadRate(); } });
   $('wbOpen').addEventListener('click', () => openWalletApp());
   $('wbStop').addEventListener('click', () => { if (stopWait) stopWait(); });
 
@@ -348,13 +350,18 @@
   }
 
   // ------------------------------------------------------------------ screens
-  const TABS = ['home', 'new', 'settings'];
+  const TABS = ['home', 'locks', 'new', 'settings'];
   let page = 'home', depth = 0;
-  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) go(b.dataset.tab);
+    else if (b.dataset.back !== undefined) { if (depth > 0) window.history.back(); else show('home'); }
+    else if (b.dataset.info) openInfo(b.dataset.info);
+  });
   function show(t) {
     TABS.forEach((x) => { $('tab-' + x).hidden = x !== t; });
     page = t; document.body.dataset.page = t; window.scrollTo(0, 0);
-    if (t === 'home') { paintKey = ''; render(); }
+    paintKey = ''; render(); scene();
   }
   // every screen is a history step, so the phone's back gesture and the back arrow both go back one screen
   function go(t) {
@@ -363,7 +370,6 @@
     depth += 1; window.history.pushState({ tv: t, d: depth }, ''); show(t);
   }
   window.addEventListener('popstate', (e) => { const st = e.state || {}; depth = st.d || 0; show(TABS.includes(st.tv) ? st.tv : 'home'); });
-  $('backBtn').addEventListener('click', () => { if (depth > 0) window.history.back(); else show('home'); });
   let toastT;
   function toast(m, ms = 5000) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms); }
   $('toast').addEventListener('click', () => { $('toast').hidden = true; });
@@ -379,7 +385,7 @@
   }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('confirm').hidden) $('cfNo').click(); else if (!$('depSheet').hidden) closeDep(); else if (!$('qrBox').hidden) $('cancelWc').click();
+    if (!$('confirm').hidden) $('cfNo').click(); else if (!$('depSheet').hidden) closeDep(); else if (!$('qrBox').hidden) $('cancelWc').click(); else if (!$('info').hidden) sheet('info', false);
   });
 
   function lockState(l) {
@@ -398,163 +404,180 @@
     const s = lockState(l);
     if (isFinished(l)) return 'Finished';
     if (s.ready) return 'Ready to withdraw';
-    if (l.kind === 'goal') return Math.floor(s.pct * 100) + '% of ' + cash(fmt(l.goal));
-    return untilStr(l.releaseTime) + ' to go';
+    if (l.kind === 'goal') return 'of ' + cash(fmt(l.goal));
+    return 'Opens in ' + untilStr(l.releaseTime).toLowerCase();
   }
-  function lockLead(l) {
-    const s = lockState(l);
-    if (isFinished(l)) return 'This lock is finished. There is nothing left inside.';
-    if (s.ready && s.goalHit) return '<b>You reached your goal.</b> The money is ready to go back to your wallet.';
-    if (s.ready) return '<b>Time\'s up.</b> The money is ready to go back to your wallet.';
-    if (l.kind === 'goal') return '<b>' + cash(fmt(l.goal - l.balance)) + ' to go.</b> Opens at ' + cash(fmt(l.goal)) + ', or on ' + dateStr(l.releaseTime) + '.';
-    return '<b>' + untilStr(l.releaseTime) + ' to go.</b> Opens on ' + dateStr(l.releaseTime) + '.';
+  function lockLead(l) { // the headline and the small line under it
+    const s = lockState(l), pays = 'It pays out to your wallet, ' + tiny(l.beneficiary);
+    if (isFinished(l)) return ['This lock is finished.', 'There is nothing left inside.'];
+    if (s.ready) return [s.goalHit ? 'You reached your goal.' : "Time's up.", pays];
+    if (l.kind === 'goal') return [cash(fmt(l.goal - l.balance)) + ' to go', 'Opens at ' + cash(fmt(l.goal)) + ', or on ' + dateStr(l.releaseTime)];
+    return [untilStr(l.releaseTime) + ' to go', 'Opens on ' + dateStr(l.releaseTime)];
   }
 
-  // ---- the seal: a banknote rosette engraved from the lock's own address, inked in as the lock fills up
-  function sealLines(ctx, seed, R, strands, width) {
-    const b = ethers.getBytes(ethers.id(seed));
-    const bands = [
-      { c: 0.835, a: 0.085, n: 9 + b[0] % 10, m: 3 + b[1] % 5, mix: 0.2 + b[2] / 900 },
-      { c: 0.69, a: 0.05, n: 14 + b[3] % 14, m: 4 + b[4] % 7, mix: 0.15 + b[5] / 900 },
-    ];
-    ctx.lineWidth = width; ctx.beginPath();
-    for (const { c, a, n, m, mix } of bands) for (let k = 0; k < strands; k++) {
-      const f = k / strands * 2 * Math.PI, steps = n * 22;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps * 2 * Math.PI, r = R * (c + a * ((1 - mix) * Math.sin(n * t + f) + mix * Math.sin(m * t - f)));
-        i ? ctx.lineTo(r * Math.cos(t), r * Math.sin(t)) : ctx.moveTo(r * Math.cos(t), r * Math.sin(t));
-      }
-    }
-    ctx.stroke();
+  // ---- dollar to dinar: information only. A missing, old or odd price hides itself or shows its date, and changes nothing else.
+  let RATE = null, rateAt = 0;
+  const goodRate = (r) => (r && typeof r.rate === 'number' && r.rate >= 1 && r.rate <= 100 && Number.isSafeInteger(r.at) && r.at > 1.6e9 && r.at < nowSec() + DAY ? { rate: r.rate, at: r.at } : null);
+  async function loadRate() {
+    if (Date.now() - rateAt < 10 * 60000) return;
+    rateAt = Date.now();
+    try {
+      const res = await fetch(RATE_URL, { cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(12000) });
+      const r = goodRate(res.ok ? await res.json() : null);
+      if (!r) throw new Error('No price');
+      if (!RATE || r.at >= RATE.at) { RATE = r; store.setJson('rate', r); render(); }
+    } catch { rateAt -= 8 * 60000; } // try again in 2 minutes
   }
-  function makeSeal(canvas, seed, small) {
-    const css = canvas.clientWidth || (small ? 48 : 350), px = Math.round(css * Math.min(3, window.devicePixelRatio || 1)), R = px / 2;
-    canvas.width = canvas.height = px;
-    const layer = (color, w) => {
-      const c = document.createElement('canvas'); c.width = c.height = px; const x = c.getContext('2d');
-      x.translate(R, R); x.strokeStyle = color(x); sealLines(x, seed, R, small ? 4 : 13, w * px / css); return c;
-    };
-    const dim = layer(() => (small ? '#3C7A67' : '#2C6352'), small ? 0.6 : 0.7);
-    const ink = layer((x) => { const g = x.createLinearGradient(-R, -R, R, R); g.addColorStop(0, '#FFE9CC'); g.addColorStop(0.5, '#FFB27A'); g.addColorStop(1, '#F58B4C'); return g; }, small ? 0.8 : 0.95);
-    const ctx = canvas.getContext('2d'), u = px / css;
-    return (pct) => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, px, px); ctx.drawImage(dim, 0, 0);
-      const from = -Math.PI / 2, to = from + 2 * Math.PI * pct, ring = R * 0.962;
-      ctx.translate(R, R); ctx.lineCap = 'round';
-      if (!small) { ctx.lineWidth = 1.5 * u; ctx.strokeStyle = '#1D4A3E'; ctx.beginPath(); ctx.arc(0, 0, ring, 0, 7); ctx.stroke(); }
-      if (pct <= 0) return;
-      ctx.save(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, from, to); ctx.closePath(); ctx.clip(); ctx.drawImage(ink, -R, -R); ctx.restore();
-      if (small) return;
-      ctx.lineWidth = 3 * u; ctx.strokeStyle = ctx.fillStyle = '#FFB27A'; ctx.beginPath(); ctx.arc(0, 0, ring, from, to); ctx.stroke();
-      if (pct < 1) { ctx.beginPath(); ctx.arc(ring * Math.cos(to), ring * Math.sin(to), 6 * u, 0, 7); ctx.fill(); }
-    };
-  }
-  const still = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  let sealRaf = 0, sealFrom = 0, sealFor = '';
-  function playSeal(draw, seed, pct) { // the ink flows from where it was to where it is now
-    cancelAnimationFrame(sealRaf);
-    if (sealFor !== seed) { sealFor = seed; sealFrom = 0; }
-    const a = sealFrom, t0 = performance.now(), dur = 1100;
-    if (still() || Math.abs(a - pct) < 0.0005) { sealFrom = pct; return draw(pct); }
-    draw(a);
-    const tick = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 4); sealFrom = a + (pct - a) * e; draw(sealFrom); if (k < 1) sealRaf = requestAnimationFrame(tick); };
-    sealRaf = requestAnimationFrame(tick);
+  const worthLine = (n) => (RATE ? 'about ' + Math.round(n * RATE.rate).toLocaleString('en-US') + ' LYD' : '');
+  function rateLine() {
+    if (!RATE) return '';
+    const at = new Date(RATE.at * 1000), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+    const when = days > 3 ? 'old price from ' + dateStr(RATE.at) : 'updated ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : dateStr(RATE.at)) + ' ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return '1 USD = ' + num(RATE.rate, 3) + ' LYD, ' + when;
   }
 
   // ---- home
-  let selected = '';
-  function pick() { // the lock on the big seal: the one you chose, else one that is ready, else the biggest
+  let selected = '', shownLock = null;
+  const tiny = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+  function pick() { // the lock on the home screen: the one you chose, else one that is ready, else the biggest
     const active = LOCKS.filter((l) => !isPast(l));
     return LOCKS.find((l) => l.addr === selected) || active.find((l) => l.addr === store.get('sel')) || active.find((l) => lockState(l).ready) || active[0];
   }
   function render() {
     paintWallet(); paintSettings();
-    if (page !== 'home') return;
     const who = viewer();
-    if (!who) { if (!$('welcomeSeal').dataset.on) { $('welcomeSeal').dataset.on = '1'; playSeal(makeSeal($('welcomeSeal'), 'timevault'), 'welcome', 0.7); } return; }
-    $('welcomeSeal').dataset.on = '';
+    if (page === 'locks' && !LOCKS.length) return go('home');
+    if (page !== 'home' && page !== 'locks') return;
+    if (!who) { if (paintKey !== 'welcome') { paintKey = 'welcome'; shownLock = null; scene(); } return; }
     $('gasHint').hidden = !(account && WALLET.ETH !== undefined && WALLET.ETH < ethers.parseEther('0.00005'));
     const l = pick();
-    const key = [who, account, loadedOnce, l && l.addr, JSON.stringify(LOCKS.map((x) => [serL(x), lockLine(x), isPast(x)])), JSON.stringify(problems), history && history.length, historyFailed, String(Object.values(WALLET)), window.innerWidth].join('|');
-    if (key === paintKey) return; // nothing changed: don't redraw under someone's finger
-    paintKey = key; renderFocus(l); renderList(l);
+    const key = [page, who, account, loadedOnce, l && l.addr, JSON.stringify(LOCKS.map((x) => [serL(x), lockLine(x), lockState(x).pct.toFixed(4), isPast(x)])), JSON.stringify(problems), history && history.length, historyFailed, finding, rateLine(), String(Object.values(WALLET))].join('|');
+    if (key !== paintKey) { // nothing changed: don't redraw under someone's finger
+      paintKey = key; shownLock = l || null;
+      if (page === 'home') renderFocus(l); else renderLocks();
+      if (!$('info').hidden) paintInfo();
+    }
+    scene();
   }
-  function bigMoney(v) {
-    const m = money(v), i = m.lastIndexOf('.'), size = m.length > 11 ? ' l' : m.length > 9 ? ' m' : '';
-    return '<div class="seal-amt' + size + '">' + m.slice(0, i) + '<span class="cents">' + m.slice(i) + '</span></div>';
+  const bigMoney = (v) => { const m = money(v), i = m.lastIndexOf('.'); return '<p class="money">' + m.slice(0, i) + (m.endsWith('.00') ? '' : '<small>' + m.slice(i) + '</small>') + '</p>'; };
+  function fitMoney() { // the balance is as big as the screen allows, however long it is
+    const m = $('focus').querySelector('.money'); if (!m) return;
+    m.style.fontSize = ''; const room = $('focus').clientWidth, w = m.offsetWidth;
+    if (room && w > room) m.style.fontSize = Math.floor(parseFloat(getComputedStyle(m).fontSize) * room / w) + 'px';
   }
   function renderFocus(l) {
-    const box = $('focus'), who = viewer();
+    const box = $('focus'), acts = $('act'), who = viewer(), title = l ? lockName(l) : 'TimeVault', more = LOCKS.length > (l ? 1 : 0);
+    $('lockTitle').innerHTML = more ? '<button data-tab="locks" aria-label="' + esc(title) + ', see all locks"><span>' + esc(title) + '</span><svg width="16" height="10" viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M1.5 1.5 8 8l6.5-6.5"/></svg></button>' : esc(title);
+    document.querySelectorAll('[data-lock]').forEach((b) => { b.hidden = !l; });
+    $('lockNotes').innerHTML = problems.filter((x) => !x.network || !LOCKS.some((y) => y.addr === x.addr)).map((p) => '<p>' + esc(short(p.addr) + ': ' + (p.network ? 'could not be checked yet. The app will try again in a minute.' : 'left out. ' + p.why)) + '</p>').join('');
     if (!l) {
-      cancelAnimationFrame(sealRaf); sealFor = '';
-      const waitingFor = getList(who).length && !loadedOnce, busyFinding = finding === who;
-      box.innerHTML = '<div class="seal"><canvas></canvas><div class="seal-text">' + (waitingFor || busyFinding ? '<div class="seal-name">' + (busyFinding ? 'Looking for your locks…' : 'Loading your locks…') + '</div>' : bigMoney(0)) + '</div></div>' +
-        '<p class="lead">' + (waitingFor || busyFinding ? 'This can take a minute.' : problems.length ? 'Your locks could not be loaded. The app keeps trying.' : LOCKS.length ? 'No active locks. Start your next one.' : '<b>No locks yet.</b> Start your first one.') + '</p>';
-      makeSeal(box.querySelector('canvas'), who)(0);
+      const wait = finding === who ? 'Looking for your locks…' : getList(who).length && !loadedOnce ? 'Loading your locks…' : '';
+      $('mark').innerHTML = '';
+      box.innerHTML = bigMoney(0);
+      const [a, b] = wait ? [wait, 'This can take a minute.'] : problems.length ? ['Your locks could not be loaded.', 'The app keeps trying.'] : LOCKS.length ? ['No active locks.', 'Start your next one.'] : ['No locks yet.', 'Pick a goal or a date, and start your first one.'];
+      acts.innerHTML = '<p class="togo">' + a + '</p><p class="cond">' + b + '</p>' + (wait ? '' : '<button class="go" data-tab="new">New lock</button>');
       return;
     }
-    const s = lockState(l), g = l.kind === 'goal', mine = account && account === l.beneficiary, past = isFinished(l);
-    const open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.k)), same = box.dataset.addr === l.addr;
-    const row = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
-    const deps = (history || []).filter((h) => h.to === l.addr);
-    const acts = past ? '' : !mine ? '<button class="btn main wide" data-act="connect">Connect wallet to ' + (s.ready ? 'withdraw' : 'add money') + '</button>'
-      : s.ready ? '<button class="btn go wide" data-act="out">Withdraw ' + cash(fmt(l.balance)) + '</button>'
-        : s.canAdd ? '<button class="btn main wide" data-act="add">Add money</button>' : '';
-    box.dataset.addr = l.addr;
-    box.innerHTML =
-      '<div class="seal"><canvas role="img" aria-label="' + (g ? Math.floor(s.pct * 100) + ' percent of the goal' : Math.floor(s.pct * 100) + ' percent of the time has passed') + '"></canvas>' +
-        '<div class="seal-text"><div class="seal-name">' + esc(lockName(l)) + '</div>' + bigMoney(fmt(l.balance)) + '<div class="seal-of">' + (g ? 'of ' + cash(fmt(l.goal)) : 'locked') + '</div></div></div>' +
-      '<p class="lead">' + lockLead(l) + '</p>' + acts +
-      '<div class="block" style="margin-top:22px">' +
-        '<details class="fold" data-k="hist"><summary>Deposits' + (deps.length ? ' (' + deps.length + ')' : '') + '</summary>' +
-          (deps.length ? '<ol class="hist">' + deps.map((h) => '<li><a target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + encodeURIComponent(h.tx) + '">' + (h.time ? dateStr(h.time) : 'Deposit') + '</a>' + (h.fromMe ? '' : '<span class="small muted">from outside</span>') + '<b>+' + num(fmt(h.amount)) + '</b></li>').join('') + '</ol>'
-            : '<p class="small muted">' + (historyFailed ? 'Could not load the deposits right now. The app will try again.' : historyFor ? 'No deposits yet.' : 'Loading…') + '</p>') + '</details>' +
-        '<details class="fold" data-k="info"><summary>Lock details</summary><div class="stack"><dl class="facts">' +
-          row('Coin', esc(coinName(l.sym))) + (g ? row('Goal', num(fmt(l.goal), 6) + ' ' + l.sym) : '') + row(g ? 'Backup date' : 'Opens on', dateStr(l.releaseTime)) +
-          row('Pays only to', '<span class="mono">' + short(l.beneficiary) + '</span>' + (mine ? ' (you)' : '')) +
-          row('Lock address', '<a class="mono" href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">' + l.addr + '</a>') + '</dl>' +
-          '<p class="small muted">Don\'t send money to this address yourself. Use Add money, which checks the lock first.</p>' +
-          (l.balance === 0n && !past ? '<button class="btn" data-act="hide" style="justify-self:start">' + (isHidden(who, l.addr) ? 'Move back to my locks' : 'Move to past locks') + '</button>' : '') + '</div></details>' +
-        '<details class="fold" data-k="exit"><summary>Withdraw without this app</summary><div class="stack"><p class="small muted">If TimeVault ever stops working, your money is still safe. Once the lock is open, use any wallet that lets you add data to a transaction. On <b>Arbitrum One</b>, send <b>0 ETH</b> to the lock address with this data:</p><div class="note mono">0x86d1a69f</div>' +
-          '<p class="small muted">The full balance goes to your wallet. If the lock isn\'t open yet, the transaction fails and the money stays locked.</p></div></details>' +
-      '</div>';
-    if (same) box.querySelectorAll('details').forEach((d) => { d.open = open.has(d.dataset.k); });
-    box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b, l)));
-    playSeal(makeSeal(box.querySelector('canvas'), l.addr), l.addr, s.pct);
+    const s = lockState(l), g = l.kind === 'goal', mine = account && account === l.beneficiary, past = isFinished(l), [lead, cond] = lockLead(l);
+    box.innerHTML = bigMoney(fmt(l.balance)) + (RATE && l.balance ? '<p class="worth">' + worthLine(fmt(l.balance)) + '</p>' : '') + (RATE ? '<p class="rate">' + rateLine() + '</p>' : '');
+    fitMoney();
+    $('mark').innerHTML = s.ready || past ? '' : g ? 'Goal <b>' + cash(fmt(l.goal)) + '</b>' : 'Opens <b>' + dateStr(l.releaseTime) + '</b>';
+    acts.innerHTML = '<p class="togo">' + lead + '</p><p class="cond">' + cond + '</p>' + (past ? '' : !mine ? '<button class="go" data-act="connect">Connect to ' + (s.ready ? 'withdraw' : 'add money') + '</button>'
+      : s.ready ? '<button class="go" data-act="out">Withdraw ' + cash(fmt(l.balance)) + '</button>'
+        : s.canAdd ? '<button class="go" data-act="add">Add money</button>' : '');
+    acts.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b, l)));
   }
   function act(b, l) {
     const a = b.dataset.act;
     if (a === 'connect') return connectClick();
     if (a === 'add') return openDeposit(l);
-    if (a === 'hide') { const w = viewer(), h = store.json(hiddenKey(w), []), x = l.addr.toLowerCase(); store.setJson(hiddenKey(w), h.includes(x) ? h.filter((y) => y !== x) : [...h, x]); selected = ''; return render(); }
+    if (a === 'hide') { const w = viewer(), h = store.json(hiddenKey(w), []), x = l.addr.toLowerCase(); store.setJson(hiddenKey(w), h.includes(x) ? h.filter((y) => y !== x) : [...h, x]); selected = ''; sheet('info', false); paintKey = ''; return render(); }
     if (a === 'out') run(b, async () => { await ensureArbitrum(); await (await guard()).release({ lock: l.addr }); toast('Done. The money is back in your wallet.', 8000); });
   }
-  function renderList(cur) {
-    const active = LOCKS.filter((l) => !isPast(l)), past = LOCKS.filter(isPast), notes = problems.filter((x) => !x.network || !LOCKS.some((l) => l.addr === x.addr));
-    const fill = (ul, locks) => {
-      ul.innerHTML = locks.map((l) => '<li><button class="lockrow" data-open="' + l.addr + '"' + (cur && cur.addr === l.addr ? ' aria-current="true"' : '') + '><canvas aria-hidden="true"></canvas><span><b>' + esc(lockName(l)) + '</b><small' + (lockState(l).ready ? ' class="hot"' : '') + '>' + lockLine(l) + '</small></span><span class="end"><b>' + cash(fmt(l.balance)) + '</b><small>' + esc(l.sym) + '</small></span></button></li>').join('');
-      ul.querySelectorAll('[data-open]').forEach((b, i) => {
-        makeSeal(b.querySelector('canvas'), locks[i].addr, true)(lockState(locks[i]).pct);
-        b.addEventListener('click', () => { selected = b.dataset.open; store.set('sel', selected); paintKey = ''; render(); window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }); });
-      });
-    };
-    $('listBlock').hidden = !(active.length > 1 || past.length || notes.length);
-    $('total').textContent = active.length > 1 ? money(LOCKS.reduce((t, l) => t + fmt(l.balance), 0)) + ' in total' : '';
-    fill($('locks'), active.length > 1 || past.length ? active : []);
-    $('pastBox').hidden = !past.length; $('pastSum').textContent = 'Past locks (' + past.length + ')'; fill($('past'), past);
-    for (const p of notes) {
-      const li = document.createElement('li'); li.className = 'note small';
-      li.textContent = short(p.addr) + ': ' + (p.network ? 'could not be checked yet. The app will try again in a minute.' : 'left out. ' + p.why);
-      $('locks').appendChild(li);
+
+  // ---- deposits, lock details, first steps: a sheet over the home screen
+  let infoKind = '';
+  function openInfo(kind) { if (kind !== 'need' && !shownLock) return; infoKind = kind; $('infoBody').innerHTML = ''; paintInfo(); sheet('info', true); }
+  $('infoClose').addEventListener('click', () => sheet('info', false));
+  function paintInfo() {
+    const l = shownLock, body = $('infoBody'), open = !!body.querySelector('details[open]'), row = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+    if (infoKind === 'need') {
+      $('infoTitle').textContent = 'What you need first';
+      body.innerHTML = '<ul class="plain"><li><b>A wallet app</b> that supports WalletConnect, such as Tangem, MetaMask or Trust Wallet.</li>' +
+        '<li><b>USDC or USDT on Arbitrum One.</b> You can withdraw it from an exchange. Pick the network Arbitrum One, and send a small test first.</li>' +
+        '<li><b>About $1 of ETH on Arbitrum One</b> for network fees. Each one costs a few cents.</li></ul>';
+      return;
     }
+    if (!l) return sheet('info', false);
+    if (infoKind === 'hist') {
+      const deps = (history || []).filter((h) => h.to === l.addr);
+      $('infoTitle').textContent = 'Deposits';
+      body.innerHTML = deps.length ? '<ol class="hist">' + deps.map((h) => '<li><a target="_blank" rel="noopener noreferrer" href="https://arbiscan.io/tx/' + encodeURIComponent(h.tx) + '">' + (h.time ? dateStr(h.time) : 'Deposit') + '</a>' + (h.fromMe ? '' : '<span class="small">from outside</span>') + '<b>+' + num(fmt(h.amount)) + '</b></li>').join('') + '</ol>'
+        : '<p>' + (historyFailed ? 'Could not load the deposits right now. The app will try again.' : historyFor ? 'No deposits yet.' : 'Loading…') + '</p>';
+      return;
+    }
+    const mine = account && account === l.beneficiary, g = l.kind === 'goal';
+    $('infoTitle').textContent = lockName(l);
+    body.innerHTML = '<dl class="facts">' + row('Coin', esc(coinName(l.sym))) + (g ? row('Goal', num(fmt(l.goal), 6) + ' ' + l.sym) : '') + row(g ? 'Backup date' : 'Opens on', dateStr(l.releaseTime)) +
+        row('Pays only to', '<span class="mono">' + short(l.beneficiary) + '</span>' + (mine ? ' (you)' : '')) +
+        row('Lock address', '<a class="mono" href="https://arbiscan.io/address/' + l.addr + '" target="_blank" rel="noopener noreferrer">' + l.addr + '</a>') + '</dl>' +
+      '<p class="small">Don\'t send money to this address yourself. Use Add money, which checks the lock first.</p>' +
+      '<details' + (open ? ' open' : '') + '><summary>Withdraw without this app</summary><div class="stack"><p>If TimeVault ever stops working, your money is still safe. Once the lock is open, use any wallet that lets you add data to a transaction. On <b>Arbitrum One</b>, send <b>0 ETH</b> to the lock address with this data:</p><p class="addr">0x86d1a69f</p>' +
+        '<p>The full balance goes to your wallet. If the lock isn\'t open yet, the transaction fails and the money stays locked.</p></div></details>' +
+      (l.balance === 0n && !isFinished(l) ? '<div class="row"><button class="btn" data-act="hide">' + (isHidden(viewer(), l.addr) ? 'Move back to my locks' : 'Move to past locks') + '</button></div>' : '');
+    body.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b, l)));
   }
-  let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(render, 200); });
+
+  // ---- your locks: each one is its own strip of desert, at its own time of day
+  const FOOT = 96;
+  let strips = [];
+  const sunPct = (l) => { const s = lockState(l); return isFinished(l) ? 8 : s.ready ? 100 : Math.min(99.9, s.pct * 100); };
+  function renderLocks() {
+    const active = LOCKS.filter((l) => !isPast(l)), past = LOCKS.filter(isPast);
+    const tall = Math.max(205, (window.innerHeight - FOOT - 34 - (past.length ? 62 : 0)) / Math.max(1, active.length));
+    strips = (active.length ? active : [null]).map((l, i, all) => ({ pct: l ? sunPct(l) : 8, open: !!l && lockState(l).ready, h: Math.round(tall + (i ? 0 : 34) + (i === all.length - 1 ? FOOT : 0)) }));
+    $('total').textContent = active.length > 1 ? money(LOCKS.reduce((t, l) => t + fmt(l.balance), 0)) + ' in total' : '';
+    $('tab-locks').querySelector('.top').style.color = inkFor(strips[0].pct);
+    $('locks').innerHTML = strips.map((st, i) => { const l = active[i], ink = inkFor(st.pct);
+      return '<li style="height:' + st.h + 'px;color:' + ink + '">' + (l ? '<button class="strip" data-open="' + l.addr + '"><span class="n">' + esc(lockName(l)) + '</span><span class="m">' + cash(fmt(l.balance)) + '</span><span class="s">' + lockLine(l) + '</span></button>' : '<p class="strip"><span class="n">No active locks</span></p>') + '</li>'; }).join('');
+    $('pastBox').hidden = !past.length; $('pastSum').textContent = 'Past locks (' + past.length + ')';
+    $('past').innerHTML = past.map((l) => '<li><button data-open="' + l.addr + '"><span>' + esc(lockName(l)) + '</span><span>' + lockLine(l) + '</span></button></li>').join('');
+    $('tab-locks').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { selected = b.dataset.open; store.set('sel', selected); go('home'); }));
+  }
+
+  // ---- the picture behind the words. TVScene (scene.js) only draws; it gets sizes and a percentage, nothing else.
+  let sizeNow = [0, 0];
+  function typing() { const f = document.activeElement; return !!f && /^(INPUT|TEXTAREA)$/.test(f.tagName) && window.innerWidth === sizeNow[0] && window.innerHeight < sizeNow[1]; } // the phone's keyboard is open
+  // A picture that fails to draw must never get in the way of the money: the words and buttons work without it.
+  function scene() { try { paintScene(); } catch (e) { console.warn('The picture could not be drawn.', e); } }
+  const inkFor = (pct) => { try { return TVScene.skyInk(TVScene.rest(pct)); } catch { return '#fff'; } };
+  function paintScene() {
+    if (typing()) return;
+    sizeNow = [window.innerWidth, window.innerHeight];
+    const W = document.documentElement.clientWidth;
+    if (page === 'new' || page === 'settings') return TVScene.head(W);
+    if (page === 'locks') return TVScene.list(W, strips, FOOT);
+    const who = viewer(), box = $(who ? 'homeMain' : 'welcome'), y = (el, side) => el.getBoundingClientRect()[side] + window.scrollY, l = who && shownLock;
+    const dep = !$('depSheet').hidden, rate = $('focus').querySelector('.rate'), H = box.offsetHeight;
+    if (!H) return;
+    if (rate) rate.style.visibility = dep ? 'hidden' : '';
+    const words = (dep && ($('focus').querySelector('.worth') || $('focus').querySelector('.money'))) || box.querySelector('[data-sky]');
+    const skyB = y(words, 'bottom'), sand = y(box.querySelector('.sand'), 'top') - 10;
+    const top = dep ? Math.min(sand, window.scrollY + window.innerHeight - [...$('depSheet').children].reduce((t, c) => t + c.getBoundingClientRect().height, 0) + 40) : sand, fgT = Math.max(top, skyB + 60);
+    const g = Math.min(1, Math.max(0, (370 - (fgT - skyB)) / 130)), late = dep ? 1 : Math.max(W >= 800 ? 0.9 : 0, g * g * (3 - 2 * g));
+    const amt = dep && l.kind === 'goal' && !$('depWallet').hidden ? parse6($('depAmount').value) : 0n;
+    TVScene.place({ W, H, skyB, fgT, late, pad: parseFloat(getComputedStyle(box).paddingLeft), id: l ? l.addr : who ? 'empty' : 'welcome', pct: l ? sunPct(l) : who ? 8 : 41, noPath: !l || isFinished(l), move: !!l,
+      ghost: amt ? Math.min(100, Number((l.balance + amt) * 10000n / l.goal) / 100) : null },
+    (x, sunY, hide) => { const m = $('mark'); m.style.left = x - 30 + 'px'; m.style.top = sunY + 'px'; m.hidden = hide || !m.innerHTML; });
+  }
+  let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (typing()) return; paintKey = ''; render(); scene(); }, 150); });
+  if (document.fonts) Promise.all([document.fonts.load('600 20px Kufi'), document.fonts.load('500 16px Hanken')]).catch(() => {}).then(() => { paintKey = ''; render(); });
 
   // ------------------------------------------------------------------ add money
   let depLock = null;
   function openDeposit(l) {
     depLock = l; $('depTitle').textContent = 'Add money to ' + (l.name || 'your lock'); $('depAmount').value = '';
-    depTab(false); depHint(); sheet('depSheet', true);
+    sheet('depSheet', true); depTab(false); depHint();
     if (!isTouch()) $('depAmount').focus();
   }
   function depHint() {
@@ -565,12 +588,13 @@
     else if (amt > 0n && depLock.kind === 'goal') { const left = depLock.goal - depLock.balance - amt; t = left > 0n ? 'After this, ' + cash(fmt(left)) + ' to go.' : 'This reaches your goal, so the lock will open.'; }
     $('depBal').textContent = t;
     $('depGo').disabled = !(amt && amt > 0n && (have === undefined || amt <= have));
+    scene(); // shows where the sun would be after this deposit
   }
   $('depAmount').addEventListener('input', depHint);
   function closeDep() {
     if ($('depSheet').hidden) return;
     const arrived = $('exWatch').classList.contains('got');
-    ++exSeq; exLock = null; sheet('depSheet', false); exStop(); if (arrived) refresh();
+    ++exSeq; exLock = null; sheet('depSheet', false); exStop(); scene(); if (arrived) refresh();
   }
   // ---- add money from an exchange: show the lock address and watch for coins arriving.
   // Saved lock data is only used to draw the screens. The address shown here is what an exchange sends money to,
@@ -614,7 +638,7 @@
   function depTab(ex) {
     $('depTabWallet').setAttribute('aria-selected', String(!ex)); $('depTabEx').setAttribute('aria-selected', String(ex));
     $('depWallet').hidden = ex; $('depEx').hidden = !ex;
-    ++exSeq; exLock = null; exStop(); if (ex) exVerify();
+    ++exSeq; exLock = null; exStop(); if (ex) exVerify(); scene();
   }
   $('depTabWallet').addEventListener('click', () => depTab(false));
   $('depTabEx').addEventListener('click', () => depTab(true));
@@ -762,7 +786,7 @@
   async function findLocks() {
     const who = viewer(); if (!who) return toast('Connect your wallet first.');
     if (finding) return;
-    finding = who; searched.add(who); $('findBtn').disabled = true; paintKey = ''; render();
+    finding = who; searched.add(who); $('findBtn').disabled = true; render();
     note('Looking for your locks. This can take a minute or two. You can keep using the app.');
     const deadline = Date.now() + 120000, check = () => { if (Date.now() > deadline || viewer() !== who) throw new Error('Search stopped.'); };
     const known = new Set(getList(who).map((e) => e.addr.toLowerCase())), candidates = new Set(store.json(backupKey(who), []));
@@ -855,6 +879,7 @@
     const who = viewer(), row = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
     $('walletFacts').innerHTML = !who ? '' : row(account ? 'Connected' : 'View only', '<span class="mono">' + short(who) + '</span>') +
       (WALLET.USDC === undefined ? '' : row('USDC', num(fmt(WALLET.USDC))) + row('USDT', num(fmt(WALLET.USDT))) + row('ETH for fees', Number(ethers.formatEther(WALLET.ETH)).toFixed(5)));
+    $('rateInfo').textContent = rateLine() || 'The price has not been loaded yet.';
     if (page === 'new') updateSummary();
   }
   function paintSelf() {
@@ -863,7 +888,7 @@
   }
   async function codeFingerprints() {
     const out = [];
-    for (const [id, label] of [['coreScript', 'Safety core'], ['appScript', 'App screens']]) {
+    for (const [id, label] of [['coreScript', 'Safety core'], ['appScript', 'App screens'], ['sceneScript', 'Artwork']]) {
       const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode($(id).textContent));
       out.push(label + ': sha256-' + btoa(String.fromCharCode(...new Uint8Array(h))));
     }
@@ -941,8 +966,9 @@
   if (NATIVE) $('testsLink').href = TESTS_URL;
   $('lkDate').value = inMonths(24);
   codeFingerprints(); paintSelf(); paintReminders(); updateSummary();
+  RATE = goodRate(store.json('rate', null));
   window.history.replaceState({ tv: 'home', d: 0 }, ''); show('home');
-  refresh();
+  refresh(); loadRate();
   setTimeout(() => initWc(false).catch(() => {}), 400); // paint first, then reconnect the wallet
-  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  setInterval(() => { if (!document.hidden) { refresh(); loadRate(); } }, 60000);
 })();

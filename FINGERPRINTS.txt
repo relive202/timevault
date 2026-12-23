@@ -1,7 +1,8 @@
 TimeVault build fingerprints
 
 Safety core: sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ=
-App screens: sha256-UA61a4SdB6WoFNcE1dSIM2Q8MGtL3QXGMfvO/0/jdsk=
+App screens: sha256-dFJAZ0+5F/pMbbgqghCq7wsqrQrQd//GYgqADGgwszw=
+Artwork: sha256-nQT/J/mqGUMH23u4JtBEey7LK3QYaaliVTPgNB+oQYA=
 Test page core: sha256-Z5vzknfB8oFATUzJgIsY+Zn5oA/N2okwW7kDIgSYeVQ= (must equal Safety core)
 
 GoalTimelock code: 0x9ea0a457432e78e589fdb1dffa3bd2c2e67b2fec599fb539b9de8b81b27e9bca

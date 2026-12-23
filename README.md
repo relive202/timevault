@@ -2,7 +2,9 @@
 
 A phone app that locks your USDC or USDT0 (often displayed as USDT) on Arbitrum One until you reach a savings goal, or until a backup date, whichever comes first. Nobody can take the money out early, including you. When it unlocks, it can only pay your own wallet.
 
-The app does that one job and nothing else. The home screen shows one lock as a seal that fills with colour as you save, and one button: **Add money**, or **Withdraw** once it opens. Every seal is drawn from its lock's own address, so no two look the same.
+The app does that one job and nothing else. The home screen is a place in the desert: the higher the sun, the closer you are to your goal. It starts at night, and the day your lock opens the whole sky turns gold. There is one button: **Add money**, or **Withdraw** once it opens.
+
+Under the balance you see what it is worth in Libyan dinar. That price comes from the public Telegram channel [t.me/dollar_ly](https://t.me/dollar_ly). A small GitHub job (`.github/workflows/rate.yml`) reads the latest post every 15 minutes or so and saves it as `rate.json` on the `rate` branch, which is the only file the app reads from there. The price is information only. It never changes a lock, a deposit or a withdrawal, and if it is missing or old the app hides it or says how old it is.
 
 There is no server, no account and no company holding your coins. The app is a single web page that talks directly to the Arbitrum blockchain and to your wallet. It works with any wallet app that supports WalletConnect, such as MetaMask, Trust Wallet, Tangem, Rainbow or Coinbase Wallet.
 
@@ -94,7 +96,7 @@ Compiler settings: solc 0.8.24, optimizer on (200 runs), EVM version paris.
   - runs Foundry attack tests (20,000 random tries per test, plus 60,000 random deposits, waits and release attempts by anyone) that try to get money out early or to anyone but the owner;
   - runs the 53 app safety tests in a browser;
   - taps through the real app screens on a simulated blockchain.
-- **Settings → Safety:** all self checks show ✓. The two fingerprints shown match `FINGERPRINTS.txt`. "Check my locks now" verifies every lock on 4 servers.
+- **Settings → Safety:** all self checks show ✓. The fingerprints shown match `FINGERPRINTS.txt`. "Check my locks now" verifies every lock on 4 servers.
 - **Run `tests.html`:** it should say **53 of 53 tests passed**. The tests cover:
   - Both contracts, early-release attempts and strangers pressing release.
   - Backup dates and USDT-style tokens.
