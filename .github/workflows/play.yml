@@ -22,6 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -69,11 +71,23 @@ jobs:
         working-directory: android/android
         run: ./gradlew --no-daemon bundleRelease
 
-      - name: Hand the unsigned bundle to the signing job
+      - name: Also build a test APK (same version number as the latest GitHub release, so it installs over it and the next release installs over it)
+        working-directory: android/android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName | sed 's/^app-//')
+          sed -i -E "s/versionCode [0-9]+/versionCode ${N}/; s/versionName \"[^\"]*\"/versionName \"1.0.${N}-test\"/" app/build.gradle
+          grep -E "versionCode|versionName" app/build.gradle
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Hand the unsigned bundle and APK to the signing job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unsigned-aab
-          path: android/android/app/build/outputs/bundle/release/app-release.aab
+          path: |
+            android/android/app/build/outputs/bundle/release/app-release.aab
+            android/android/app/build/outputs/apk/release/app-release-unsigned.apk
           retention-days: 1
 
   sign:
@@ -106,10 +120,23 @@ jobs:
             -sigalg SHA256withRSA -digestalg SHA-256 -signedjar TimeVault.aab "$IN" timevault
           rm -f "$RUNNER_TEMP/timevault.jks"
           jarsigner -verify TimeVault.aab
-          sha256sum TimeVault.aab
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/timevault.jks"
+          "$BT/zipalign" -p -f 4 "$(find . -name app-release-unsigned.apk | head -1)" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/timevault.jks" --ks-pass env:KEYSTORE_PASS \
+            --ks-key-alias timevault --key-pass env:KEYSTORE_PASS --out TimeVault-test.apk "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/timevault.jks"
+          "$BT/apksigner" verify --print-certs TimeVault-test.apk | grep -m1 SHA-256
+          sha256sum TimeVault.aab TimeVault-test.apk
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TimeVault-play-bundle
           path: TimeVault.aab
+          retention-days: 30
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: TimeVault-test-apk
+          path: TimeVault-test.apk
           retention-days: 30
