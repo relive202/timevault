@@ -16,9 +16,8 @@ concurrency:
   group: play-build
   cancel-in-progress: false
 
-jobs:
-  build: downloads Capacitor, Gradle and the libraries and makes an UNSIGNED APK. It never sees the key.
-#   sign:  downloads nothing but GitHub's own tools, signs that APK and publishes it.
+# build: downloads Capacitor, Gradle and the libraries and makes an UNSIGNED bundle. It never sees the key.
+# sign:  downloads nothing but GitHub's own tools and signs that bundle.
 jobs:
   build:
     runs-on: ubuntu-latest
