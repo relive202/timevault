@@ -3,7 +3,6 @@
   "appName": "TimeVault",
   "webDir": "www",
   "android": {
-    "adjustMarginsForEdgeToEdge": "force",
     "allowMixedContent": false,
     "captureInput": false,
     "webContentsDebuggingEnabled": false
