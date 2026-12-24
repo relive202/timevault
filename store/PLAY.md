@@ -39,10 +39,12 @@ Important:
 
 **Financial features declaration:** choose *Cryptocurrency wallet* (software wallet). When it asks about licences, use the option **"I confirm that my app is a non-custodial software wallet."** Do not tick *exchange*: the app does not buy, sell or swap anything.
 
-**Data safety:**
-- Does your app collect or share user data? **No.** (Lock addresses and settings stay on the phone. Wallet addresses are sent only to public blockchain servers to do what you asked, which Play does not count as collection when it is not stored by you.)
-- Is data encrypted in transit? **Yes** (HTTPS only).
-- Can users ask for their data to be deleted? Choose *No data is collected*.
+**Data safety** (the careful answer; it is better to declare too much than too little):
+- Does your app collect or share user data? **Yes.**
+- Data type: *Financial info → Other financial info* (your public wallet and lock addresses, sent to blockchain servers to read balances and send the transactions you approve).
+  - Collected: yes. Shared: **no**. Processed ephemerally: **yes**. Required: yes. Purpose: **App functionality**.
+- Is all data encrypted in transit? **Yes** (HTTPS only).
+- Can users request deletion? The developer stores nothing. Say users can clear it by uninstalling the app or clearing its data.
 
 **Ads:** No ads. **Target audience:** 18 and over. **Content rating:** answer the questionnaire honestly; no violence, gambling or user chat. It should come out as Everyone / PEGI 3.
 **Government app:** No. **News app:** No. **Health:** No.
